@@ -464,6 +464,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Switch->AddSlot(INDEX_NONE)[DownloadsPage()];
   Switch->AddSlot(INDEX_NONE)[UpdatesPage()];
   Switch->AddSlot(INDEX_NONE)[SettingsPage()];
+  Switch->SetActiveWidgetIndex(0);
   Pages=Switch;
   auto Bar=SNew(SHorizontalBox);
   Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Heading(TEXT("COYOTE X"),16)];
