@@ -242,7 +242,7 @@ class FCoyoteX : public IModuleInterface {
   if(!FFileHelper::SaveStringToFile(Script,*ScriptPath)){Say(TEXT("Could not stage KytyPS5 installer."));return FReply::Handled();}
 #if PLATFORM_WINDOWS
   const FString Args=FString::Printf(TEXT("-NoProfile -ExecutionPolicy Bypass -File \"%s\""),*ScriptPath);
-  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,false,false,nullptr,0,*FPlatformProcess::UserTempDir(),nullptr,nullptr,nullptr);
+  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,false,false,nullptr,0,FPlatformProcess::UserTempDir(),nullptr,nullptr,nullptr);
   if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("Official KytyPS5 download started with SHA-256 verification. Check KytyInstall.log in LOCALAPPDATA/COYOTE X, then OPEN KYTYPS5."));}
   else Say(TEXT("PowerShell install did not start. Try the official KytyPS5 Releases page."));
 #else
