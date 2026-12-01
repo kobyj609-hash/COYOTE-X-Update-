@@ -5,8 +5,11 @@ $module=Join-Path $root 'Source\CoyoteX\CoyoteX.Build.cs'
 foreach($p in @($project,$module)){if(!(Test-Path -LiteralPath $p)){throw "Missing: $p"}}
 $j=Get-Content -LiteralPath $project -Raw | ConvertFrom-Json
 $s=Get-Content -LiteralPath $module -Raw
-if($s -notmatch 'PublicDependencyModuleNames\s*\.\s*AddRange\s*\('){throw 'Unrecognized Build.cs layout; no files changed'}
-if($s -notmatch '"WebBrowser"'){$s=[regex]::new('PublicDependencyModuleNames\s*\.\s*AddRange\s*\(').Replace($s,'PrivateDependencyModuleNames.Add("WebBrowser");'+[Environment]::NewLine+'        PublicDependencyModuleNames.AddRange(',1)}
+if($s -notmatch '"WebBrowser"'){
+$rx=[regex]::new('public\s+CoyoteX\s*\([^)]*\)\s*:\s*base\s*\([^)]*\)\s*\{')
+if($rx.Matches($s).Count -ne 1){throw 'Cannot locate unique CoyoteX constructor; no files changed'}
+$s=$rx.Replace($s,{param($m) $m.Value+[Environment]::NewLine+'        PrivateDependencyModuleNames.Add("WebBrowser");'},1)
+}
 $plugins=@($j.Plugins | Where-Object {$_})
 $existing=$plugins | Where-Object {$_.Name -eq 'WebBrowserWidget'}
 if($existing){$existing.Enabled=$true}else{$plugins+= [pscustomobject]@{Name='WebBrowserWidget';Enabled=$true}}
