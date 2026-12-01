@@ -2,6 +2,9 @@
   "schema_version": 1,
   "product": "COYOTE X",
   "channel": "stable",
-  "enabled": false,
-  "release": null
+  "enabled": true,
+  "release": {
+    "signed": "eyJwcm9kdWN0IjoiQ09ZT1RFIFgiLCJjaGFubmVsIjoic3RhYmxlIiwiZnJvbSI6IjEuNiIsInRvIjoiMS43IiwidXJsIjoiaHR0cHM6Ly9naXRodWIuY29tL2tvYnlqNjA5LWhhc2gvQ09ZT1RFLVgtVXBkYXRlLS9yZWxlYXNlcy9kb3dubG9hZC92MS43L0NPWU9URS1YLVVQREFURS0xLjYtdG8tMS43LnppcCIsInNoYTI1NiI6IjkzMmNkZTdmOTFkMmY3ODlmMTFmZDQ0NjMyYmFlNWU3ZDUxMTY0NTYzYTViNTJkYWY3MmQxYWYzNDQ4Y2Q3NDEifQ==",
+    "signature": "avzXZvgqxZr7SQCe+ZFEa7UrLdO8H++ckVS/SmuX+H+RkCZ0sYxj4+iHZarlQftjjIes3jD+giTixL11lWiqbkIU4/4fOSNuuefdxvaMwIqbqIgndGJdDgTrTeyvuhG+Pl5UK2e8vvlcvDlus9gOwziNOrTjsEIpx5pAkYG5macsAzap5AEbAviBwhGDjyBHh9mnTcPpT1NYuWVNy+8gZ8LPZ9ONOnrzYKKFoUrc9AZ2nsM6hQSzECVhHxxvWIlAqjGnbJ9EHymzM1CyO3oEuEkB5NNAg47S7cskvdh7rqrDBGZ1itSeztuLl7tLkvore3E1aiS4/3eWxOU1PRxTrk9EPfMt4mHbr1zO438vai2ig0q45kujGrUT34GJqx6rHSJQcAwym7CnG//3XcjAKUVGw9BHxIu8fr1VBnpIsZSInzUPvAyDbiJG2MgnKckp91k3EI86gHAmrgQJWsdqVdwDjeAa1MQk5IZJppEDDkJxqeArTtwyj8s6go8LqBfI"
+  }
 }
