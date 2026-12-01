@@ -210,12 +210,14 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  static FLinearColor Muted(){return FLinearColor(.67f,.62f,.74f,1.f);}
  static FLinearColor Purple(){return FLinearColor(.67f,.43f,.99f,1.f);}
  FButtonStyle CinematicButton,QuietButton,NavButton;
- FSlateRoundedBoxBrush CardBrush{FLinearColor(.074f,.054f,.116f,1.f),17.f};
- FSlateRoundedBoxBrush HeroBrush{FLinearColor(.133f,.072f,.225f,1.f),22.f};
- FSlateRoundedBoxBrush BackBrush{FLinearColor(.025f,.018f,.043f,1.f),0.f};
- FSlateRoundedBoxBrush SidebarBrush{FLinearColor(.046f,.033f,.074f,1.f),0.f};
- FSlateRoundedBoxBrush TopBrush{FLinearColor(.055f,.04f,.089f,1.f),0.f};
+ FSlateRoundedBoxBrush CardBrush{FLinearColor(.060f,.065f,.083f,1.f),17.f};
+ FSlateRoundedBoxBrush HeroBrush{FLinearColor(.124f,.084f,.193f,1.f),22.f};
+ FSlateRoundedBoxBrush BackBrush{FLinearColor(.029f,.031f,.041f,1.f),0.f};
+ FSlateRoundedBoxBrush SidebarBrush{FLinearColor(.042f,.044f,.055f,1.f),0.f};
+ FSlateRoundedBoxBrush TopBrush{FLinearColor(.057f,.061f,.076f,1.f),0.f};
  FSlateRoundedBoxBrush NavBrush{FLinearColor::White,10.f};
+ FSlateRoundedBoxBrush ShowcaseBrush{FLinearColor(.078f,.058f,.13f,1.f),21.f};
+ FSlateRoundedBoxBrush EmeraldBrush{FLinearColor(.06f,.15f,.126f,1.f),15.f};
  TSharedRef<SWidget> Text(const FString& S,int32 Size=15,bool Bold=false,FLinearColor Color=Ink()){
   return SNew(STextBlock).Text(FText::FromString(S)).Font(FCoreStyle::GetDefaultFontStyle(Bold?TEXT("Bold"):TEXT("Regular"),Size)).ColorAndOpacity(Color).AutoWrapText(true);
  }
@@ -241,7 +243,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<7){Page=I;Pages->SetActiveWidgetIndex(I);}}
  TSharedRef<SWidget> NavItem(const TCHAR* Name,int32 I){
   return SNew(SBorder).BorderImage(&NavBrush)
-   .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.24f,.13f,.38f,1.f):FLinearColor(.046f,.033f,.074f,1.f));})
+   .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.20f,.12f,.31f,1.f):FLinearColor(.042f,.044f,.055f,1.f));})
    [SNew(SButton).ButtonStyle(&NavButton).ContentPadding(FMargin(12,10))
     .OnClicked_Lambda([this,I](){SetPage(I);return FReply::Handled();})
     [SNew(SHorizontalBox)
@@ -441,11 +443,11 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   CinematicButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.43f,.20f,.74f,1.f),10.f))
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.60f,.33f,.94f,1.f),10.f))
    .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.29f,.14f,.52f,1.f),10.f));
-  QuietButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.13f,.09f,.21f,1.f),10.f))
-   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.25f,.16f,.39f,1.f),10.f))
-   .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.11f,.29f,1.f),10.f));
+  QuietButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.12f,.13f,.16f,1.f),10.f))
+   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.21f,.18f,.28f,1.f),10.f))
+   .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.16f,.15f,.20f,1.f),10.f));
   NavButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(0,0,0,0),10.f))
-   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.20f,.11f,.33f,.35f),10.f))
+   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.24f,.17f,.32f,.45f),10.f))
    .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.09f,.29f,.5f),10.f));
   const FString Version=ReadInstalledVersion();
   const TCHAR* Tabs[]={TEXT("DASHBOARD"),TEXT("LIBRARY"),TEXT("ENGINES"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS")};
