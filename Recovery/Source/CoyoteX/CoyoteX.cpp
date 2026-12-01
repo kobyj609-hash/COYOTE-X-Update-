@@ -101,20 +101,20 @@ class FCoyoteX : public IModuleInterface {
  // Resolve redirected Desktop through PowerShell in the worker.
  if(R.IsEmpty()){Say(TEXT("Installed root not found."));return FReply::Handled();}
  FString Safe=R;Safe.ReplaceInline(TEXT("'"),TEXT("''"));
- FString Script=FString::Printf(TEXT("$ErrorActionPreference='Stop'\n$root='%s'\n$desktop=[Environment]::GetFolderPath('Desktop')\n$builder=Join-Path $desktop 'updater/Build-Update.ps1'\n$log=Join-Path $env:LOCALAPPDATA 'CoyoteX-background-update.log'\ntry {\nif (!(Test-Path -LiteralPath $builder)) { throw 'Builder not found' }\n$v=[version](Get-Content -LiteralPath (Join-Path $root 'CoyoteVersion.txt') -Raw).Trim()\n$next=[version]::new($v.Major,$v.Minor,($v.Build+1))\n$zip=Join-Path $desktop ('COYOTE-X-UPDATE-'+$next+'.zip')\n$started=[DateTime]::UtcNow\n& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $builder *> $log\nif ($LASTEXITCODE -ne 0) { throw 'Builder failed' }\nif (!(Test-Path -LiteralPath $zip) -or (Get-Item -LiteralPath $zip).LastWriteTimeUtc -lt $started) { throw 'Fresh ZIP not found' }\n} catch { $_ | Out-File -Append $log; exit 1 }\nexit 0\n"),*Safe);
+ FString Script=FString::Printf(TEXT("$ErrorActionPreference='Stop'\n$root='%s'\n$desktop=[Environment]::GetFolderPath('Desktop')\n$builder=Join-Path $desktop 'updater/Build-Update.ps1'\n$log=Join-Path $env:LOCALAPPDATA 'CoyoteX-background-update.log'\n$pathFile=Join-Path $env:LOCALAPPDATA 'CoyoteX-background-update.zip-path.txt'\nRemove-Item -LiteralPath $pathFile -ErrorAction SilentlyContinue\ntry {\nif (!(Test-Path -LiteralPath $builder)) { throw 'Builder not found' }\n$v=[version](Get-Content -LiteralPath (Join-Path $root 'CoyoteVersion.txt') -Raw).Trim()\n$next=[version]::new($v.Major,$v.Minor,($v.Build+1))\n$zip=Join-Path $desktop ('COYOTE-X-UPDATE-'+$next+'.zip')\n$started=[DateTime]::UtcNow\n& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $builder *> $log\nif ($LASTEXITCODE -ne 0) { throw 'Builder failed' }\nif (!(Test-Path -LiteralPath $zip) -or (Get-Item -LiteralPath $zip).LastWriteTimeUtc -lt $started) { throw 'Fresh ZIP not found' }\nSet-Content -LiteralPath $pathFile -Value $zip -Encoding UTF8\n} catch { $_ | Out-File -Append $log; exit 1 }\nexit 0\n"),*Safe);
  FString Temp=FPaths::CreateTempFilename(FPlatformProcess::UserTempDir(),TEXT("CoyoteBuild"),TEXT(".ps1"));
  if(!FFileHelper::SaveStringToFile(Script,*Temp)){Say(TEXT("Cannot stage background builder."));return FReply::Handled();}
  OnlineBusy=true;Say(TEXT("Building signed update in background. See LOCALAPPDATA/CoyoteX-background-update.log."));
- Async(EAsyncExecution::ThreadPool,[this,Temp,R](){
+ Async(EAsyncExecution::ThreadPool,[this,Temp](){
  FString Args=FString::Printf(TEXT("-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%s\""),*Temp);
  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,true,true,nullptr,0,nullptr,nullptr,nullptr,nullptr);
  int32 Code=-1;if(H.IsValid()){FPlatformProcess::WaitForProc(H);FPlatformProcess::GetProcReturnCode(H,&Code);FPlatformProcess::CloseProc(H);}
  IFileManager::Get().Delete(*Temp);
- AsyncTask(ENamedThreads::GameThread,[this,Code,R](){OnlineBusy=false;if(Code!=0){Say(TEXT("Build failed. See LOCALAPPDATA/CoyoteX-background-update.log."));return;}
- FString V;FFileHelper::LoadFileToString(V,*(R/TEXT("CoyoteVersion.txt")));V.TrimStartAndEndInline();TArray<FString> Parts;V.ParseIntoArray(Parts,TEXT("."));if(Parts.Num()!=3){Say(TEXT("Invalid installed version."));return;}
- FString N=FString::Printf(TEXT("COYOTE-X-UPDATE-%s.%s.%d.zip"),*Parts[0],*Parts[1],FCString::Atoi(*Parts[2])+1);
- FString Z=FPaths::Combine(FString(FPlatformProcess::UserDir()),TEXT("Desktop"),N);
- if(!FPaths::FileExists(Z)){Say(TEXT("Build complete; select signed ZIP manually (Desktop path differs)."));return;}
+ AsyncTask(ENamedThreads::GameThread,[this,Code](){OnlineBusy=false;if(Code!=0){Say(TEXT("Build failed. See LOCALAPPDATA/CoyoteX-background-update.log."));return;}
+ FString Z;
+ FString PathFile=FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("CoyoteX-background-update.zip-path.txt"));
+ FFileHelper::LoadFileToString(Z,*PathFile);Z.TrimStartAndEndInline();
+ if(Z.IsEmpty()||!FPaths::FileExists(Z)){Say(TEXT("Build complete; signed ZIP path not found. Select local ZIP manually."));return;}
  UpdatePath->SetText(FText::FromString(Z));InstallUpdateInternal(false);
  });});return FReply::Handled();}
 
