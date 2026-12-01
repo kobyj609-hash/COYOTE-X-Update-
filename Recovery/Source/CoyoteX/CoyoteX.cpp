@@ -98,6 +98,58 @@ class FCoyoteX : public IModuleInterface {
   if(!P.IsEmpty()&&GamePath.IsValid())GamePath->SetText(FText::FromString(P));
   return FReply::Handled();
  }
+
+ FString PickPs3File(){
+ #if PLATFORM_WINDOWS
+  WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
+  D.lStructSize=sizeof(D);
+  D.lpstrFilter=L"PS3 images and EBOOT (*.iso;*.bin)\0*.iso;*.bin\0All files (*.*)\0*.*\0\0";
+  D.lpstrFile=Buffer; D.nMaxFile=UE_ARRAY_COUNT(Buffer);
+  D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+  if(::GetOpenFileNameW(&D))return FString(Buffer);
+ #endif
+  return FString();
+ }
+ static bool IsPs3Entry(const FString& Entry){return Entry.StartsWith(TEXT("PS3|"),ESearchCase::CaseSensitive);}
+ static FString EntryPath(const FString& Entry){return IsPs3Entry(Entry)?Entry.Mid(4):Entry;}
+ static FString DisplayPs3Name(const FString& Entry){
+  const FString P=EntryPath(Entry);
+  if(FPaths::GetCleanFilename(P).Equals(TEXT("EBOOT.BIN"),ESearchCase::IgnoreCase)){
+   FString G=FPaths::GetPath(P);
+   if(FPaths::GetCleanFilename(G).Equals(TEXT("USRDIR"),ESearchCase::IgnoreCase))G=FPaths::GetPath(G);
+   if(FPaths::GetCleanFilename(G).Equals(TEXT("PS3_GAME"),ESearchCase::IgnoreCase))G=FPaths::GetPath(G);
+   return FPaths::GetCleanFilename(G);
+  }
+  return FPaths::GetBaseFilename(P);
+ }
+ FString Rpcs3PathFile() const {
+  return FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"),TEXT("RPCS3Path.txt"));
+ }
+ FString DetectRpcs3Exe() const {
+  FString Saved;
+  if(FFileHelper::LoadFileToString(Saved,*Rpcs3PathFile())){
+   Saved.TrimStartAndEndInline();
+   if(FPaths::FileExists(Saved)&&FPaths::GetExtension(Saved).Equals(TEXT("exe"),ESearchCase::IgnoreCase))return Saved;
+  }
+  const FString L=FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+  const FString Candidate=FPaths::Combine(L,TEXT("COYOTE X"),TEXT("Emulators"),TEXT("RPCS3"),TEXT("rpcs3.exe"));
+  return FPaths::FileExists(Candidate)?Candidate:FString();
+ }
+ FReply AddPs3Game(){
+  const FString P=PickPs3File();
+  if(P.IsEmpty())return FReply::Handled();
+  if(!FPaths::FileExists(P)){Say(TEXT("PS3 game file not found."));return FReply::Handled();}
+  const FString Ext=FPaths::GetExtension(P);
+  if(!Ext.Equals(TEXT("iso"),ESearchCase::IgnoreCase)&&!FPaths::GetCleanFilename(P).Equals(TEXT("EBOOT.BIN"),ESearchCase::IgnoreCase)){
+   Say(TEXT("Choose a PS3 ISO or an extracted PS3_GAME/USRDIR/EBOOT.BIN."));
+   return FReply::Handled();
+  }
+  const FString Entry=TEXT("PS3|")+P;
+  if(GamePath.IsValid())GamePath->SetText(FText::FromString(P));
+  SelectedGameEntry=Entry;
+  Remember(Entry);
+  return FReply::Handled();
+ }
  FString XeniaPathFile() const {
   return FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")), TEXT("COYOTE X"), TEXT("XeniaPath.txt"));
  }
