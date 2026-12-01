@@ -62,6 +62,30 @@ class FCoyoteX : public IModuleInterface {
  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*A,true,true,true,nullptr,0,nullptr,nullptr,nullptr,nullptr);if(H.IsValid())FPlatformProcess::CloseProc(H);return FReply::Handled();}
 
  bool OnlineBusy=false;
+ FReply BuildAndInstall(){
+ if(Busy||OnlineBusy)return FReply::Handled();
+ FString R=InstalledRoot();
+ FString Builder=FPlatformProcess::UserDir()/TEXT("Desktop/updater/Build-Update.ps1");
+ // Resolve redirected Desktop through PowerShell in the worker.
+ if(R.IsEmpty()){Say(TEXT("Installed root not found."));return FReply::Handled();}
+ FString Safe=R;Safe.ReplaceInline(TEXT("'"),TEXT("''"));
+ FString Script=FString::Printf(TEXT("$ErrorActionPreference='Stop'\n$root='%s'\n$desktop=[Environment]::GetFolderPath('Desktop')\n$builder=Join-Path $desktop 'updater/Build-Update.ps1'\n$log=Join-Path $env:LOCALAPPDATA 'CoyoteX-background-update.log'\ntry {\nif (!(Test-Path -LiteralPath $builder)) { throw 'Builder not found' }\n$v=[version](Get-Content -LiteralPath (Join-Path $root 'CoyoteVersion.txt') -Raw).Trim()\n$next=[version]::new($v.Major,$v.Minor,($v.Build+1))\n$zip=Join-Path $desktop ('COYOTE-X-UPDATE-'+$next+'.zip')\n$started=[DateTime]::UtcNow\n& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $builder *> $log\nif ($LASTEXITCODE -ne 0) { throw 'Builder failed' }\nif (!(Test-Path -LiteralPath $zip) -or (Get-Item -LiteralPath $zip).LastWriteTimeUtc -lt $started) { throw 'Fresh ZIP not found' }\n} catch { $_ | Out-File -Append $log; exit 1 }\nexit 0\n"),*Safe);
+ FString Temp=FPaths::CreateTempFilename(FPlatformProcess::UserTempDir(),TEXT("CoyoteBuild"),TEXT(".ps1"));
+ if(!FFileHelper::SaveStringToFile(Script,*Temp)){Say(TEXT("Cannot stage background builder."));return FReply::Handled();}
+ OnlineBusy=true;Say(TEXT("Building signed update in background. See LOCALAPPDATA/CoyoteX-background-update.log."));
+ Async(EAsyncExecution::ThreadPool,[this,Temp,R](){
+ FString Args=FString::Printf(TEXT("-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%s\""),*Temp);
+ auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,true,true,nullptr,0,nullptr,nullptr,nullptr,nullptr);
+ int32 Code=-1;if(H.IsValid()){FPlatformProcess::WaitForProc(H);FPlatformProcess::GetProcReturnCode(H,&Code);FPlatformProcess::CloseProc(H);}
+ IFileManager::Get().Delete(*Temp);
+ AsyncTask(ENamedThreads::GameThread,[this,Code,R](){OnlineBusy=false;if(Code!=0){Say(TEXT("Build failed. See LOCALAPPDATA/CoyoteX-background-update.log."));return;}
+ FString V;FFileHelper::LoadFileToString(V,*(R/TEXT("CoyoteVersion.txt")));V.TrimStartAndEndInline();TArray<FString> Parts;V.ParseIntoArray(Parts,TEXT("."));if(Parts.Num()!=3){Say(TEXT("Invalid installed version."));return;}
+ FString N=FString::Printf(TEXT("COYOTE-X-UPDATE-%s.%s.%d.zip"),*Parts[0],*Parts[1],FCString::Atoi(*Parts[2])+1);
+ FString Z=FPlatformProcess::UserDir()/TEXT("Desktop")/N;
+ if(!FPaths::FileExists(Z)){Say(TEXT("Build complete; select signed ZIP manually (Desktop path differs)."));return;}
+ UpdatePath->SetText(FText::FromString(Z));InstallUpdateInternal(false);
+ });});return FReply::Handled();}
+
  FString InstalledRoot(){FString R=FPaths::ConvertRelativePathToFull(FPlatformProcess::BaseDir());for(int32 I=0;I<7;++I){FPaths::NormalizeDirectoryName(R);if(FPaths::FileExists(R/TEXT("LocalUpdater.ps1"))&&FPaths::FileExists(R/TEXT("CoyoteX.exe")))return R;R=FPaths::GetPath(R);}return FString();}
  FReply CheckOnline(){
  if(Busy||OnlineBusy)return FReply::Handled();
@@ -80,7 +104,7 @@ class FCoyoteX : public IModuleInterface {
  for(const auto& A:*Assets){auto O=A->AsObject();if(!O.IsValid())continue;FString N,U;double Bytes=0;
  if(!O->TryGetStringField(TEXT("name"),N)||!O->TryGetStringField(TEXT("browser_download_url"),U)||!O->TryGetNumberField(TEXT("size"),Bytes))continue;
  if(!N.StartsWith(TEXT("COYOTE-X-UPDATE-"))||!N.EndsWith(TEXT(".zip"))||N!=FPaths::GetCleanFilename(N)||Bytes<=0||Bytes>536870912||!U.StartsWith(TEXT("https://github.com/kobyj609-hash/COYOTE-X-Update-/releases/download/")))continue;
- FString V=N.Mid(16,N.Len()-20);TArray<FString> Parts,Old;V.ParseIntoArray(Parts,TEXT("."));Local.ParseIntoArray(Old,TEXT("."));
+ FString V=N.Mid(FCString::Strlen(TEXT("COYOTE-X-UPDATE-")),N.Len()-FCString::Strlen(TEXT("COYOTE-X-UPDATE-"))-4);TArray<FString> Parts,Old;V.ParseIntoArray(Parts,TEXT("."));Local.ParseIntoArray(Old,TEXT("."));
  if(Parts.Num()!=3||Old.Num()!=3)continue;bool Valid=true;for(auto& X:Parts)Valid=Valid&&X.IsNumeric();for(auto& X:Old)Valid=Valid&&X.IsNumeric();if(!Valid)continue;
  int32 C=0;for(int32 I=0;I<3&&C==0;++I){int32 L=FCString::Atoi(*Parts[I]),R=FCString::Atoi(*Old[I]);C=L>R?1:L<R?-1:0;}if(C<=0)continue;
  OnlineURL=U;OnlineName=N;Say(TEXT("Update available: ")+N+TEXT(" | Click Download & install."));return;}
@@ -110,17 +134,18 @@ class FCoyoteX : public IModuleInterface {
  if(::GetOpenFileNameW(&Dialog)){UpdatePath->SetText(FText::FromString(Buffer));Say(TEXT("ZIP selected. Signature will be checked during installation."));}
 #endif
  return FReply::Handled();}
- FReply InstallUpdate(){
+ FReply InstallUpdate(){return InstallUpdateInternal(true);}
+ FReply InstallUpdateInternal(bool Confirm){
  if(Busy||OnlineBusy)return FReply::Handled();
  FString P=UpdatePath->GetText().ToString(); P.TrimStartAndEndInline(); P=FPaths::ConvertRelativePathToFull(P);
  FString R=InstalledRoot();
  FString Helper=R/TEXT("LocalUpdater.ps1");
  if(GIsEditor||R.IsEmpty()||!FPaths::FileExists(R/TEXT("CoyoteX.exe"))||!FPaths::FileExists(Helper)||!FPaths::FileExists(P)||P.Contains(TEXT("\""))||R.Contains(TEXT("\""))){Say(TEXT("Use packaged app and enter a valid signed update ZIP path."));return FReply::Handled();}
- if(FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(TEXT("Close launcher and install signed update?")))!=EAppReturnType::Yes)return FReply::Handled();
+ if(Confirm&&FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(TEXT("Close launcher and install signed update?")))!=EAppReturnType::Yes)return FReply::Handled();
 FString Temp = FPaths::CreateTempFilename(FPlatformProcess::UserTempDir(), TEXT("CoyoteUpdater"), TEXT(".ps1")); 
  if(IFileManager::Get().Copy(*Temp,*Helper)!=COPY_OK){Say(TEXT("Cannot stage updater."));return FReply::Handled();}
  FString Args=FString::Printf(TEXT("-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%s\" -Package \"%s\" -Root \"%s\" -LauncherPid %u"),*Temp,*P,*R,FPlatformProcess::GetCurrentProcessId());
-auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"), *Args, true, false, false, nullptr, 0, FPlatformProcess::UserTempDir(), nullptr, nullptr, nullptr);
+auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"), *Args, true, true, true, nullptr, 0, FPlatformProcess::UserTempDir(), nullptr, nullptr, nullptr);
  if(!H.IsValid()){Say(TEXT("Cannot start updater."));return FReply::Handled();} FPlatformProcess::CloseProc(H); FPlatformMisc::RequestExit(false);return FReply::Handled();}
 
  TSharedPtr<SBorder> Root;
@@ -142,7 +167,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  FReply Cloud(){auto R=FHttpModule::Get().CreateRequest(); R->SetURL(TEXT("https://zxrokgzdgydeimmouiwn.supabase.co/functions/v1/update-manifest")); R->SetVerb(TEXT("GET")); R->OnProcessRequestComplete().BindLambda([this](FHttpRequestPtr,FHttpResponsePtr P,bool Ok){Say(Ok&&P.IsValid()&&P->GetResponseCode()==200?TEXT("Cloud reachable. Updates not installed by this build."):TEXT("Cloud unavailable."));});R->ProcessRequest();return FReply::Handled();}
  FReply Run(bool Probe,bool Execute){if(Busy)return FReply::Handled(); FString E=EnginePath->GetText().ToString(), G=Probe?Base()/TEXT("Probe/CoyoteProbe.exe"):GamePath->GetText().ToString(); FPaths::NormalizeFilename(E);FPaths::NormalizeFilename(G); if(!FPaths::FileExists(E)||!FPaths::FileExists(G)||E.Contains(TEXT("\""))||G.Contains(TEXT("\""))){Say(TEXT("Select valid engine and title files."));return FReply::Handled();} SetBusy(true);Say(TEXT("Checking Xbox imports...")); FString Report=FPaths::ProjectSavedDir()/TEXT("CoyoteReports")/FDateTime::UtcNow().ToString(); IFileManager::Get().MakeDirectory(*Report,true);
  Async(EAsyncExecution::ThreadPool,[this,E,G,Report,Probe,Execute](){auto Invoke=[&](bool Exec,FString& Out){void* Read=nullptr;void* Write=nullptr; if(!FPlatformProcess::CreatePipe(Read,Write))return -1; FString Args=TEXT("run --console series-s --unimplemented trap ")+(Exec?FString(TEXT("--execute ")):FString())+TEXT("\"")+G+TEXT("\""); auto H=FPlatformProcess::CreateProc(*E,*Args,false,true,true,nullptr,0,*FPaths::GetPath(E),Write,nullptr,nullptr); int32 Code=-1; if(H.IsValid()){double Start=FPlatformTime::Seconds();while(FPlatformProcess::IsProcRunning(H)&&FPlatformTime::Seconds()-Start<60){{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::Sleep(.05f);}if(FPlatformProcess::IsProcRunning(H)){Out+=TEXT("\nCOYOTE_TIMEOUT\n"); FPlatformProcess::TerminateProc(H,true);FPlatformProcess::WaitForProc(H);}else FPlatformProcess::GetProcReturnCode(H,&Code);{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::CloseProc(H);}FPlatformProcess::ClosePipe(Read,Write);return Code;}; FString Bind,Output; int32 B=Invoke(false,Bind); FFileHelper::SaveStringToFile(Bind,*(Report/TEXT("bind.txt"))); TArray<FString> Lines;Bind.ParseIntoArrayLines(Lines);bool Ready=B==0&&Lines.Contains(TEXT("COYOTE_BIND missing_total=0"))&&Bind.Contains(TEXT("not executing"))&&!Bind.Contains(TEXT("missing dlls"))&&!Bind.Contains(TEXT("COYOTE_TIMEOUT")); FString Result=Ready?TEXT("Bind passed; execution not requested."):TEXT("Bind failed; execution blocked.");if(Ready&&Execute){int32 C=Invoke(true,Output);FFileHelper::SaveStringToFile(Output,*(Report/TEXT("runtime.txt")));bool Pass=C==0&&Output.Contains(TEXT("COYOTE: entry reached"))&&Output.Contains(TEXT("COYOTE: runtime init PASS"))&&Output.Contains(TEXT("COYOTE: CPU PASS"));Result=Probe?(Pass?TEXT("Synthetic first boot PASS"):TEXT("Synthetic first boot NOT VERIFIED")):FString::Printf(TEXT("Session exit %d; inspect logs; compatibility unverified"),C);}AsyncTask(ENamedThreads::GameThread,[this,Result,Report](){SetBusy(false);Say(Result+TEXT("\n")+Report);});});return FReply::Handled();}
- virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} if(auto* U=GEngine->GetGameUserSettings()){U->SetFullscreenMode(EWindowMode::Windowed);U->SetScreenResolution(FIntPoint(1280,800));U->ApplySettings(false);} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(BuildDashboard());if(!GIsEditor){Shortcut();CheckOnline();}return false;}));}
+ virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} if(auto* U=GEngine->GetGameUserSettings()){U->SetFullscreenMode(EWindowMode::Windowed);U->SetScreenResolution(FIntPoint(1280,800));U->ApplySettings(false);} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(BuildDashboard());if(!GIsEditor){Shortcut();}return false;}));}
  int32 Page=0;
  TSharedPtr<SWidgetSwitcher> Pages;
  TSharedRef<SWidget> Heading(const TCHAR* Name,int32 Size=28){return SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold",Size)).ColorAndOpacity(FLinearColor(.78f,.55f,1.f,1.f));}
@@ -152,7 +177,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  auto Nav=SNew(SVerticalBox);
  const TCHAR* Names[]={TEXT("HOME"),TEXT("LIBRARY"),TEXT("ENGINES"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS")};
  Nav->AddSlot().AutoHeight().Padding(0,0,0,28)[Heading(TEXT("COYOTE X"),26)];
- for(int32 I=0;I<6;++I){Nav->AddSlot().AutoHeight().Padding(0,4)[Action(Names[I],FOnClicked::CreateLambda([this,I](){Page=I;Pages->SetActiveWidgetIndex(I);return FReply::Handled();}))];}
+ for(int32 I=0;I<UE_ARRAY_COUNT(Names);++I){Nav->AddSlot().AutoHeight().Padding(0,4)[Action(Names[I],FOnClicked::CreateLambda([this,I](){Page=I;Pages->SetActiveWidgetIndex(I);return FReply::Handled();}))];}
  Nav->AddSlot().FillHeight(1)[SNew(SSpacer)];
  Nav->AddSlot().AutoHeight()[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY")))];
  auto Home=SNew(SVerticalBox);
@@ -200,12 +225,13 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  Settings->AddSlot().AutoHeight()[Action(TEXT("Fullscreen / Windowed"),FOnClicked::CreateRaw(this,&FCoyoteX::Full))];
  Settings->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Create desktop shortcut"),FOnClicked::CreateRaw(this,&FCoyoteX::Shortcut))];
  Updates->AddSlot().AutoHeight().Padding(0,16)[Heading(TEXT("GITHUB UPDATE CENTER"),28)];
+ Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("BUILD & INSTALL IN BACKGROUND"),FOnClicked::CreateRaw(this,&FCoyoteX::BuildAndInstall))];
  Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("CHECK FOR UPDATES"),FOnClicked::CreateRaw(this,&FCoyoteX::CheckOnline))];
  Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("DOWNLOAD & INSTALL"),FOnClicked::CreateRaw(this,&FCoyoteX::DownloadOnline))];
  Updates->AddSlot().AutoHeight().Padding(0,16)[SAssignNew(UpdatePath,SEditableTextBox).HintText(FText::FromString(TEXT("Signed local update ZIP path")))];
  Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse ZIP..."),FOnClicked::CreateRaw(this,&FCoyoteX::BrowseUpdate))];
  Updates->AddSlot().AutoHeight()[Action(TEXT("Install signed local update"),FOnClicked::CreateRaw(this,&FCoyoteX::InstallUpdate))];
- return SAssignNew(Root,SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.012f,.008f,.025f,1.f)).Padding(24)[SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().Padding(0,0,24,0)[SNew(SBox).WidthOverride(210)[Panel(Nav)]]+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Pages,SWidgetSwitcher)+SWidgetSwitcher::Slot()[Home]+SWidgetSwitcher::Slot()[Lib]+SWidgetSwitcher::Slot()[Engines]+SWidgetSwitcher::Slot()[Perf]+SWidgetSwitcher::Slot()[Downloads]+SWidgetSwitcher::Slot()[Updates]+SWidgetSwitcher::Slot()[Settings]]]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(SProgressBar).Percent_Lambda([this]()->TOptional<float>{return Busy?TOptional<float>():TOptional<float>(0.f);})]+SVerticalBox::Slot().AutoHeight()[SAssignNew(Status,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Ready - no game compatibility verified")))]]+SHorizontalBox::Slot().AutoWidth().Padding(16,0,0,0)[SNew(SBox).WidthOverride(220)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("PERFORMANCE"),18)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("Launcher FPS: %.0f"),1.0/FMath::Max(FApp::GetDeltaTime(),0.0001)));})]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("Free RAM: %.1f GB"),double(M.AvailablePhysical)/1073741824.0));})]+SVerticalBox::Slot().AutoHeight().Padding(0,20,0,8)[Heading(TEXT("UPDATES"),18)]+SVerticalBox::Slot().AutoHeight()[Action(TEXT("Check GitHub"),FOnClicked::CreateRaw(this,&FCoyoteX::CheckOnline))]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Action(TEXT("Update Center"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(5);return FReply::Handled();}))])]]];
+ return SAssignNew(Root,SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.012f,.008f,.025f,1.f)).Padding(24)[SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().Padding(0,0,24,0)[SNew(SBox).WidthOverride(210)[Panel(Nav)]]+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Pages,SWidgetSwitcher)+SWidgetSwitcher::Slot()[Home]+SWidgetSwitcher::Slot()[Lib]+SWidgetSwitcher::Slot()[Engines]+SWidgetSwitcher::Slot()[Perf]+SWidgetSwitcher::Slot()[Downloads]+SWidgetSwitcher::Slot()[Updates]+SWidgetSwitcher::Slot()[Settings]]]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(SProgressBar).Percent_Lambda([this]()->TOptional<float>{return (Busy||OnlineBusy)?TOptional<float>():TOptional<float>(0.f);})]+SVerticalBox::Slot().AutoHeight()[SAssignNew(Status,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Ready - no game compatibility verified")))]]+SHorizontalBox::Slot().AutoWidth().Padding(16,0,0,0)[SNew(SBox).WidthOverride(220)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("PERFORMANCE"),18)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("Launcher FPS: %.0f"),1.0/FMath::Max(FApp::GetDeltaTime(),0.0001)));})]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("Free RAM: %.1f GB"),double(M.AvailablePhysical)/1073741824.0));})]+SVerticalBox::Slot().AutoHeight().Padding(0,20,0,8)[Heading(TEXT("UPDATES"),18)]+SVerticalBox::Slot().AutoHeight()[Action(TEXT("Check GitHub"),FOnClicked::CreateRaw(this,&FCoyoteX::CheckOnline))]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Action(TEXT("Update Center"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(5);return FReply::Handled();}))])]]];
  }
 };
 IMPLEMENT_PRIMARY_GAME_MODULE(FCoyoteX,CoyoteX,"CoyoteX");
