@@ -457,21 +457,62 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   V->AddSlot().AutoHeight().Padding(0,19)[Panel(Text(TEXT("Game tests are run from Library and require actual executable files. No compatibility is claimed without verification."),14,false,Muted()))];
   return V;
  }
+
  TSharedRef<SWidget> PerformancePage(){
   auto V=SNew(SVerticalBox);
-  V->AddSlot().AutoHeight()[PageHeader(TEXT("PERFORMANCE"),TEXT("Accurate launcher telemetry. No invented game FPS or GPU readings."))];
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("SYSTEM MONITOR"),TEXT("Live PC information and launcher performance. Inspired by unified graphics control panels."))];
+  auto Selectors=SNew(SHorizontalBox);
+  Selectors->AddSlot().AutoWidth().Padding(0,0,10,0)
+   [Action(TEXT("OVERVIEW"),FOnClicked::CreateLambda([this](){SetPage(3);return FReply::Handled();}))];
+  Selectors->AddSlot().AutoWidth().Padding(0,0,10,0)
+   [Ghost(TEXT("MY ENGINES"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
+  Selectors->AddSlot().AutoWidth()
+   [Ghost(TEXT("GET NVIDIA APP"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://www.nvidia.com/en-us/software/nvidia-app/"));}))];
+  V->AddSlot().AutoHeight().Padding(0,0,0,19)[Selectors];
+
   auto Row=SNew(SHorizontalBox);
-  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("LAUNCHER FPS"),
-   SNew(STextBlock).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("%.0f FPS"),1.0/FMath::Max(FApp::GetDeltaTime(),.0001)));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",27)).ColorAndOpacity(Ink()),TEXT("Measured launcher rendering only"))];
-  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("AVAILABLE RAM"),
-   SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.2f GB"),double(M.AvailablePhysical)/1073741824.0));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",27)).ColorAndOpacity(Ink()),TEXT("Actual available physical memory"))];
-  Row->AddSlot().FillWidth(1)[Metric(TEXT("GAME FPS / GPU"),Heading(TEXT("NOT CONNECTED"),18),TEXT("Not a game benchmark"))];
+  Row->AddSlot().FillWidth(1).Padding(0,0,11,0)[Metric(TEXT("LAUNCHER FPS"),
+   SNew(STextBlock).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("%.0f FPS"),1.0/FMath::Max(FApp::GetDeltaTime(),.0001)));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",29)).ColorAndOpacity(Ink()),
+   TEXT("Live Unreal viewport FPS, not game FPS"))];
+  Row->AddSlot().FillWidth(1).Padding(0,0,11,0)[Metric(TEXT("AVAILABLE SYSTEM MEMORY"),
+   SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.1f GB"),double(M.AvailablePhysical)/1073741824.0));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",29)).ColorAndOpacity(Ink()),
+   TEXT("Available physical RAM, measured live"))];
+  Row->AddSlot().FillWidth(1)[Metric(TEXT("INSTALLED SYSTEM MEMORY"),
+   SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.1f GB"),double(M.TotalPhysical)/1073741824.0));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",29)).ColorAndOpacity(Ink()),
+   TEXT("Reported physical RAM capacity"))];
   V->AddSlot().AutoHeight()[Row];
-  auto Body=SNew(SVerticalBox);
-  Body->AddSlot().AutoHeight()[Heading(TEXT("LIVE SYSTEM MONITOR"),20)];
-  Body->AddSlot().AutoHeight().Padding(0,13)[Text(TEXT("Real-time launcher frame rate and available memory are displayed above."),14,false,Muted())];
-  Body->AddSlot().AutoHeight().Padding(0,12)[Text(TEXT("GPU usage, VRAM and game FPS require a separate verified telemetry provider. No synthetic values are displayed."),14,false,Muted())];
-  V->AddSlot().AutoHeight().Padding(0,18)[SNew(SBox).HeightOverride(190)[Panel(Body)]];
+
+  auto DetailRow=SNew(SHorizontalBox);
+  auto Device=SNew(SVerticalBox);
+  Device->AddSlot().AutoHeight().Padding(0,0,0,9)[Label(TEXT("DEVICE STATUS"))];
+  Device->AddSlot().AutoHeight().Padding(0,0,0,17)[Heading(TEXT("YOUR PC"),23)];
+  Device->AddSlot().AutoHeight().Padding(0,0,0,7)
+   [Text(TEXT("●   LAUNCHER RENDERING"),13,true,FLinearColor(.45f,.88f,.70f,1.f))];
+  Device->AddSlot().AutoHeight().Padding(0,0,0,14)
+   [Text(TEXT("The numbers above are read from the running application and Windows memory statistics."),13,false,Muted())];
+  Device->AddSlot().AutoHeight().Padding(0,0,0,11)[Label(TEXT("GPU UTILIZATION / TEMPERATURE / VRAM"))];
+  Device->AddSlot().AutoHeight().Padding(0,0,0,20)
+   [Text(TEXT("NOT CONNECTED  —  telemetry provider required"),14,true,Ink())];
+  Device->AddSlot().AutoHeight()
+   [Ghost(TEXT("MANAGE ENGINE PATHS"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
+  DetailRow->AddSlot().FillWidth(1.45f).Padding(0,0,13,0)[Panel(Device)];
+
+  auto Tuning=SNew(SVerticalBox);
+  Tuning->AddSlot().AutoHeight().Padding(0,0,0,9)[Label(TEXT("GRAPHICS CONTROL"))];
+  Tuning->AddSlot().AutoHeight().Padding(0,0,0,17)[Heading(TEXT("SAFE BY DEFAULT"),21)];
+  Tuning->AddSlot().AutoHeight().Padding(0,0,0,9)
+   [Text(TEXT("No fabricated GPU readings, fake overclock sliders, or unverified driver changes."),13,false,Muted())];
+  Tuning->AddSlot().AutoHeight().Padding(0,0,0,18)
+   [Text(TEXT("For real driver control and GPU monitoring, use the official NVIDIA app on a supported PC."),13,false,Muted())];
+  Tuning->AddSlot().AutoHeight()
+   [Ghost(TEXT("OPEN OFFICIAL NVIDIA APP"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://www.nvidia.com/en-us/software/nvidia-app/"));}))];
+  DetailRow->AddSlot().FillWidth(1)[Panel(Tuning)];
+  V->AddSlot().AutoHeight().Padding(0,17,0,0)[DetailRow];
+
+  V->AddSlot().AutoHeight().Padding(0,17,0,0)
+   [SNew(SBorder).BorderImage(&EmeraldBrush).Padding(14)
+    [Text(TEXT("LOCAL MONITORING ONLY  •  GAME COMPATIBILITY, GPU LOAD AND IN-GAME FPS ARE NOT VERIFIED"),12,true,
+      FLinearColor(.69f,.92f,.81f,1.f))]];
   return V;
  }
  TSharedRef<SWidget> DownloadsPage(){
