@@ -149,9 +149,12 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  if(!H.IsValid()){Say(TEXT("Cannot start updater."));return FReply::Handled();} FPlatformProcess::CloseProc(H); FPlatformMisc::RequestExit(false);return FReply::Handled();}
 
  TSharedPtr<SBorder> Root;
+ TSharedPtr<SVerticalBox> GameCards;
+ void RefreshCards(){if(!GameCards)return;GameCards->ClearChildren();for(const auto& Item:Library){FString P=*Item;GameCards->AddSlot().AutoHeight().Padding(0,4)[Panel(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(*FPaths::GetBaseFilename(P),18)]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(FPaths::GetCleanFilename(P)))]]+SHorizontalBox::Slot().AutoWidth()[Action(TEXT("SELECT"),FOnClicked::CreateLambda([this,P](){GamePath->SetText(FText::FromString(P));return FReply::Handled();}))])];}}
+
  TArray<TSharedPtr<FString>> Library;
  TSharedPtr<SComboBox<TSharedPtr<FString>>> LibraryBox;
- void Remember(const FString& P){for(auto& Item:Library) if(*Item==P)return; Library.Add(MakeShared<FString>(P)); TArray<FString> Rows; for(auto& Item:Library) Rows.Add(*Item); FFileHelper::SaveStringArrayToFile(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); if(LibraryBox) LibraryBox->RefreshOptions();}
+ void Remember(const FString& P){for(auto& Item:Library) if(*Item==P)return; Library.Add(MakeShared<FString>(P)); TArray<FString> Rows; for(auto& Item:Library) Rows.Add(*Item); FFileHelper::SaveStringArrayToFile(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); if(LibraryBox) LibraryBox->RefreshOptions(); RefreshCards();}
  void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if(FPaths::FileExists(P)) Library.Add(MakeShared<FString>(P));}
  FTSTicker::FDelegateHandle Tick;
  bool Busy=false;
@@ -176,7 +179,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  TSharedRef<SWidget> BuildDashboard(){
  auto Nav=SNew(SVerticalBox);
  const TCHAR* Names[]={TEXT("HOME"),TEXT("LIBRARY"),TEXT("ENGINES"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS")};
- Nav->AddSlot().AutoHeight().Padding(0,0,0,28)[Heading(TEXT("COYOTE X"),26)];
+ Nav->AddSlot().AutoHeight().Padding(0,0,0,28)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("COYOTE X"),26)]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("CINEMATIC EDITION"))).ColorAndOpacity(FLinearColor(.5f,.7f,.75f,1.f))]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SBox).HeightOverride(3)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor_Lambda([](){float A=.55f+.35f*FMath::Sin(float(FPlatformTime::Seconds())*2.f);return FSlateColor(FLinearColor(.25f,A,.12f,1.f));})]]];
  for(int32 I=0;I<UE_ARRAY_COUNT(Names);++I){Nav->AddSlot().AutoHeight().Padding(0,4)[Action(Names[I],FOnClicked::CreateLambda([this,I](){Page=I;Pages->SetActiveWidgetIndex(I);return FReply::Handled();}))];}
  Nav->AddSlot().FillHeight(1)[SNew(SSpacer)];
  Nav->AddSlot().AutoHeight()[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY")))];
@@ -196,6 +199,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Scan game folder"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
  Lib->AddSlot().AutoHeight()[Action(TEXT("Check imports"),FOnClicked::CreateLambda([this](){return Run(false,false);}))];
  Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Run 60-second test"),FOnClicked::CreateLambda([this](){return Run(false,true);}))];
+ Lib->AddSlot().AutoHeight().Padding(0,16)[Heading(TEXT("YOUR COLLECTION"),22)];
+ Lib->AddSlot().AutoHeight()[SAssignNew(GameCards,SVerticalBox)];RefreshCards();
  auto Engines=SNew(SVerticalBox);
  Engines->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("ENGINE CENTER"))];
  Engines->AddSlot().AutoHeight()[Heading(TEXT("Victory"),22)];
