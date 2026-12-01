@@ -6,7 +6,7 @@ $builder = Join-Path $desktop 'updater\Build-Update.ps1'
 $versionFile = Join-Path $root 'Dist-Cinematic\Windows\CoyoteVersion.txt'
 $cpp = Join-Path $root 'Source\CoyoteX\CoyoteX.cpp'
 $target = '5.8.7'
-$sourceCommit = 'd15be6e517ce3c7dbd5f8dc2a23d05977d8bb02a'
+$sourceCommit = 'ad752932fb2fece0250081690a871f8d706ffd49'
 $expectedZip = Join-Path $desktop ('COYOTE-X-UPDATE-' + $target + '.zip')
 $log = Join-Path $desktop 'Coyote-5.8.7-build.log'
 
