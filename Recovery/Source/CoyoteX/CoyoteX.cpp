@@ -81,7 +81,7 @@ class FCoyoteX : public IModuleInterface {
  AsyncTask(ENamedThreads::GameThread,[this,Code,R](){OnlineBusy=false;if(Code!=0){Say(TEXT("Build failed. See LOCALAPPDATA/CoyoteX-background-update.log."));return;}
  FString V;FFileHelper::LoadFileToString(V,*(R/TEXT("CoyoteVersion.txt")));V.TrimStartAndEndInline();TArray<FString> Parts;V.ParseIntoArray(Parts,TEXT("."));if(Parts.Num()!=3){Say(TEXT("Invalid installed version."));return;}
  FString N=FString::Printf(TEXT("COYOTE-X-UPDATE-%s.%s.%d.zip"),*Parts[0],*Parts[1],FCString::Atoi(*Parts[2])+1);
- FString Z=FPlatformProcess::UserDir()/TEXT("Desktop")/N;
+ FString Z=FPaths::Combine(FString(FPlatformProcess::UserDir()),TEXT("Desktop"),N);
  if(!FPaths::FileExists(Z)){Say(TEXT("Build complete; select signed ZIP manually (Desktop path differs)."));return;}
  UpdatePath->SetText(FText::FromString(Z));InstallUpdateInternal(false);
  });});return FReply::Handled();}
