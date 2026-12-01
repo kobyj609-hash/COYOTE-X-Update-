@@ -1,4 +1,6 @@
-#include "SWebBrowser.h"
+#include "Widgets/SLeafWidget.h"
+#include "Rendering/DrawElementTypes.h"
+#include <initializer_list>
 #include "HAL/PlatformMemory.h"
 #include "Styling/SlateTypes.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -44,6 +46,31 @@
 #include "Interfaces/IHttpResponse.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
+
+
+class SCoyoteMark final : public SLeafWidget {
+public:
+ SLATE_BEGIN_ARGS(SCoyoteMark) {} SLATE_END_ARGS()
+ void Construct(const FArguments&) {}
+ virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(300,300);}
+ virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle&,bool) const override {
+  const FVector2D Sz=G.GetLocalSize(); const float SX=float(Sz.X)/300.f,SY=float(Sz.Y)/300.f;
+  auto Stroke=[&](std::initializer_list<FVector2f> Vertices,const FLinearColor& Color,float Thick){
+   TArray<FVector2f> P;for(const auto& V:Vertices)P.Add(FVector2f(V.X*SX,V.Y*SY));
+   FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(P),ESlateDrawEffect::None,Color,true,Thick*FMath::Min(SX,SY));
+  };
+  const FLinearColor Glow(.58f,.24f,.95f,.38f),Light(.85f,.68f,1.f,1.f),Purple(.48f,.25f,.85f,1.f);
+  Stroke({{35,18},{112,76},{150,64},{188,76},{265,18},{247,139},{270,177},{207,224},{150,284},{93,224},{30,177},{53,139},{35,18}},Glow,14.f);
+  Stroke({{35,18},{112,76},{150,64},{188,76},{265,18},{247,139},{270,177},{207,224},{150,284},{93,224},{30,177},{53,139},{35,18}},Light,4.f);
+  Stroke({{35,18},{53,139},{112,76},{35,18}},Purple,5.f);
+  Stroke({{265,18},{247,139},{188,76},{265,18}},Purple,5.f);
+  Stroke({{53,139},{93,224},{150,284},{207,224},{247,139}},Purple,5.f);
+  Stroke({{62,146},{129,164},{93,178},{62,146}},Light,7.f);
+  Stroke({{238,146},{171,164},{207,178},{238,146}},Light,7.f);
+  Stroke({{126,216},{150,229},{174,216},{150,246},{126,216}},Light,5.f);
+  return Layer+1;
+ }
+};
 
 class FCoyoteX : public IModuleInterface {
  TSharedPtr<SEditableTextBox> EnginePath, GamePath, XeniaPath, RpcsPath;
@@ -177,12 +204,6 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} if(auto* U=GEngine->GetGameUserSettings()){U->SetFullscreenMode(EWindowMode::Windowed);U->SetScreenResolution(FIntPoint(1280,800));U->ApplySettings(false);} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(BuildDashboard());if(!GIsEditor){Shortcut();}return false;}));}
  int32 Page=0;
  TSharedPtr<SWidgetSwitcher> Pages;
- TSharedRef<SWidget> WebHome(){
- return SNew(SWebBrowser).ShowControls(false).InitialURL(TEXT("about:blank")).ContentsToLoad(FString(UTF8_TO_TCHAR(R"CXHTML(<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>COYOTE X</title><style>
-*{box-sizing:border-box}body{margin:0;background:#09070f;color:#eeeaf7;font:15px system-ui,sans-serif}button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:9px;background:#282035;padding:12px 18px}button:hover{background:#59338a}button:focus-visible{outline:2px solid #c69aff}aside{position:fixed;width:210px;inset:0 auto 0 0;background:#100c19;padding:24px;display:flex;flex-direction:column;gap:8px}aside button{text-align:left;background:transparent}aside button.active{background:#35204f;color:#d7b5ff}main{margin-left:210px;padding:28px;max-width:1600px}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}small{color:#a79ab9}h1{font-size:46px;letter-spacing:-2px;margin:0}h2{font-size:22px}h3{margin:0 0 12px}.hero{position:relative;overflow:hidden;min-height:270px;border:1px solid #493065;border-radius:20px;padding:36px;background:radial-gradient(ellipse at 85% 30%,#6333a3,transparent 55%),linear-gradient(125deg,#171023,#211139)}.hero svg{position:absolute;right:3%;top:0;height:100%;width:42%;opacity:.85;filter:drop-shadow(0 0 20px #a052ff);animation:glow 4s infinite alternate}.hero>div{position:relative;z-index:1;max-width:58%}.primary{background:#8544d8;font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-top:18px}.card{background:#15101f;border:1px solid #2d213d;border-radius:14px;padding:22px;min-height:120px}.card p{color:#b9accb}.brand{font-size:24px;font-weight:900;letter-spacing:1px;margin-bottom:22px}.brand b{color:#b57aff}.tag{font-size:11px;letter-spacing:3px;color:#c59aff}.bottom{margin-top:auto;color:#a99aba}section[hidden]{display:none}.track{height:6px;background:#2d223c;border-radius:9px;overflow:hidden}.track i{display:block;width:30%;height:100%;background:#a761ff;animation:move 2s infinite alternate}@keyframes move{to{transform:translateX(230%)}}@keyframes glow{to{filter:drop-shadow(0 0 32px #c18aff)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}@media(max-width:750px){aside{width:140px;padding:12px}main{margin-left:140px;padding:15px}h1{font-size:32px}}
-</style><aside><div class="brand">COYOTE <b>X</b><br><span class="tag">CINEMATIC</span></div><nav id="nav"></nav><div class="bottom">COYOTE X</div></aside><main><header><strong id="heading">Dashboard</strong><small>COYOTE X / 5.8.5 design</small></header><section id="Dashboard"><div class="hero"><svg viewBox="0 0 300 300" aria-label="Original geometric coyote emblem"><path d="M35 18 112 76 150 64 188 76 265 18 247 139 270 177 207 224 150 284 93 224 30 177 53 139Z" fill="#171023" stroke="#d0a0ff" stroke-width="3"/><path d="m35 18 77 58-59 63Zm230 0-77 58 59 63ZM53 139l97 145-57-60-63-47Zm194 0-97 145 57-60 63-47Z" fill="#7139a9"/><path d="m65 143 64 18-36 15Zm170 0-64 18 36 15Z" fill="#e2bdff"/><path d="m126 216 24 12 24-12-24 30Z" fill="#d0a0ff"/></svg><div><span class="tag">YOUR GAMING UNIVERSE</span><h1>COYOTE X</h1><p>One library. Multiple engines. Total control.</p><button class="primary" data-page="Library">Open library</button></div></div><div class="grid"><div class="card"><h3>Installed version</h3><p>Open native dashboard for installed version</p></div><div class="card"><h3>Update engine</h3><button data-page="Updates">Update center</button></div><div class="card"><h3>Engine center</h3><button data-page="Engines">Manage engines</button></div></div></section><section id="Library" hidden><h2>Your collection</h2><div class="card">Your saved games will appear when the native bridge is connected.</div></section><section id="Engines" hidden><h2>Engine center</h2><div class="grid"><div class="card"><h3>Victory</h3>Xbox compatibility research</div><div class="card"><h3>Xenia</h3>Xbox 360</div><div class="card"><h3>RPCS3</h3>PlayStation 3</div></div></section><section id="Performance" hidden><h2>System monitoring</h2><div class="grid"><div class="card">CPU —</div><div class="card">GPU —</div><div class="card">RAM —</div></div></section><section id="Downloads" hidden><h2>Downloads</h2><div class="card">No connected download service.</div></section><section id="Updates" hidden><h2>Update management</h2><div class="card"><h3>Background build &amp; install</h3><p>Source → Compile → Package → Sign → Install → Restart</p><button disabled>Native connection required</button></div></section><section id="Settings" hidden><h2>Settings</h2><div class="card">Native settings connection required.</div></section></main><script>const pages=['Dashboard','Library','Engines','Performance','Downloads','Updates','Settings'];const nav=document.getElementById('nav');for(const p of pages){const b=document.createElement('button');b.textContent=p;b.dataset.page=p;b.style.width='100%';nav.append(b)}function show(p){for(const x of pages)document.getElementById(x).hidden=x!==p;document.getElementById('heading').textContent=p;for(const b of nav.children)b.classList.toggle('active',b.dataset.page===p)}document.addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)show(b.dataset.page)});show('Dashboard');for(const b of nav.children){b.addEventListener('click',()=>{location.href='https://coyote.invalid/page/'+pages.indexOf(b.dataset.page)})}</script></html>)CXHTML"))).OnBeforeNavigation_Lambda([this](const FString& URL,const FWebNavigationRequest&){const FString Prefix=TEXT("https://coyote.invalid/page/");if(URL.StartsWith(Prefix)){int32 I=FCString::Atoi(*URL.Mid(Prefix.Len()));if(Pages.IsValid()&&I>=0&&I<7)Pages->SetActiveWidgetIndex(I);return true;}return URL!=TEXT("about:blank");});
- }
-
  TSharedRef<SWidget> Heading(const TCHAR* Name,int32 Size=28){return SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold",Size)).ColorAndOpacity(FLinearColor(.78f,.52f,1.f,1.f));}
  FButtonStyle CinematicButton;
  FSlateRoundedBoxBrush LogoBrush{FLinearColor(.18f,.055f,.32f,1.f),12.f};
@@ -203,7 +224,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  Nav->AddSlot().AutoHeight()[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY")))];
  auto Home=SNew(SVerticalBox);
  Home->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("DASHBOARD"),30)];
- Home->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(420)[WebHome()]];
+ Home->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(260)[Panel(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Heading(TEXT("ONE LAUNCHER.  MORE WORLDS."),27)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(230).HeightOverride(230)[SNew(SCoyoteMark)]])]];
  Home->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("COYOTE X  /  CINEMATIC"),38)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text(FText::FromString(TEXT("BUILD   /   OPTIMIZE   /   UPDATE   /   PLAY")))]+SVerticalBox::Slot().AutoHeight()[Action(TEXT("OPEN LIBRARY"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(1);return FReply::Handled();}))])];
  Home->AddSlot().AutoHeight().Padding(0,8)[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("INSTALLED VERSION"),16)]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",28)).Text_Lambda([this](){FString V;FFileHelper::LoadFileToString(V,*(InstalledRoot()/TEXT("CoyoteVersion.txt")));V.TrimStartAndEndInline();return FText::FromString(V.IsEmpty()?FString(TEXT("Unknown")):V);})])]+SHorizontalBox::Slot().FillWidth(1)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("UPDATE ENGINE"),16)]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Action(TEXT("BUILD & INSTALL"),FOnClicked::CreateRaw(this,&FCoyoteX::BuildAndInstall))])]];
  Home->AddSlot().AutoHeight().Padding(0,12)[Heading(TEXT("ENGINE INTEGRATIONS"),22)];
