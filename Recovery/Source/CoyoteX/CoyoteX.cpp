@@ -853,9 +853,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Ps5Tools->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OPEN PS5 REPORTS"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Logs"));}))];
   Inputs->AddSlot().AutoHeight()[Ps5Tools];
   auto RealTestRow=SNew(SHorizontalBox);
-  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("FIRST BOOT PKG"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
+  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("FIRST BOOT GTA 6 / PS5"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
   RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Audit"));}))];
-  RealTestRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Text(TEXT("PKG -> KytyPlus PFS -> eboot -> diagnostic boot. Encrypted/unfinished packages stop with errors."),12,false,Muted())];
+  RealTestRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Text(TEXT("Choose PKG, install with KytyPlus PFS, find eboot, then confirm diagnostic boot. Errors are logged."),12,false,Muted())];
   Inputs->AddSlot().AutoHeight()[RealTestRow];
   Inputs->AddSlot().AutoHeight().Padding(0,9,0,0)[Ghost(TEXT("PS5 DEBUG BOOT (ZAR / EBOOT)"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Boot"));}))];
   V->AddSlot().AutoHeight()[Panel(Inputs)];
@@ -923,6 +923,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("OPEN KYTYPLUS"),FOnClicked::CreateRaw(this,&FCoyoteX::OpenKytyPlus))];
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(KytyPlusPath);}))];
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("PS5 BIG TEST"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("BigTest"));}))];
+  PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("FIRST BOOT PKG"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Audit"));}))];
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OFFICIAL KYTYPLUS"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://github.com/Coder787-source/KytyPlus/releases"));}))];
   PS5Plus->AddSlot().AutoHeight()[PlusButtons];
