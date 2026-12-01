@@ -384,8 +384,10 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
     [Text(IsPs3Entry(P)?TEXT("PLAYSTATION 3 / RPCS3"):IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
    Tile->AddSlot().AutoHeight()
-    [Action(IsXbox360File(P)?TEXT("PLAY WITH XENIA"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
-     if(GamePath.IsValid())GamePath->SetText(FText::FromString(P));
+    [Action(IsPs3Entry(P)?TEXT("OPEN IN RPCS3"):IsXbox360File(P)?TEXT("PLAY WITH XENIA"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
+     SelectedGameEntry=P;
+     if(GamePath.IsValid())GamePath->SetText(FText::FromString(EntryPath(P)));
+     if(IsPs3Entry(P))return LaunchPs3(P);
      if(IsXbox360File(P))return LaunchXbox360(P);
      Say(TEXT("Selected game: ")+FPaths::GetCleanFilename(P));
      return FReply::Handled();
@@ -445,6 +447,10 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  FReply Full(){if(GEngine && GEngine->GetGameUserSettings()){auto* U=GEngine->GetGameUserSettings(); U->SetFullscreenMode(U->GetFullscreenMode()==EWindowMode::WindowedFullscreen?EWindowMode::Windowed:EWindowMode::WindowedFullscreen); U->ApplySettings(false);}return FReply::Handled();}
  FReply Cloud(){auto R=FHttpModule::Get().CreateRequest(); R->SetURL(TEXT("https://zxrokgzdgydeimmouiwn.supabase.co/functions/v1/update-manifest")); R->SetVerb(TEXT("GET")); R->OnProcessRequestComplete().BindLambda([this](FHttpRequestPtr,FHttpResponsePtr P,bool Ok){Say(Ok&&P.IsValid()&&P->GetResponseCode()==200?TEXT("Cloud reachable. Updates not installed by this build."):TEXT("Cloud unavailable."));});R->ProcessRequest();return FReply::Handled();}
  FReply Run(bool Probe,bool Execute){
+   if(!Probe&&IsPs3Entry(SelectedGameEntry)&&GamePath.IsValid()&&EntryPath(SelectedGameEntry).Equals(GamePath->GetText().ToString(),ESearchCase::IgnoreCase)){
+    if(Execute)return LaunchPs3(SelectedGameEntry);
+    Say(TEXT("PS3 compatibility is checked in RPCS3. Choose OPEN IN RPCS3."));return FReply::Handled();
+   }
    if(!Probe&&GamePath.IsValid()&&IsXbox360File(GamePath->GetText().ToString())){
     if(Execute)return LaunchXbox360(GamePath->GetText().ToString());
     Say(TEXT("Xbox 360 ISO/XEX imports are checked inside Xenia. Choose PLAY GAME."));
@@ -614,13 +620,14 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   auto Buttons=SNew(SHorizontalBox);
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Action(TEXT("BROWSE GAME"),FOnClicked::CreateLambda([this](){return SelectGameFile();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD GAME"),FOnClicked::CreateRaw(this,&FCoyoteX::Browse))];
+   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD PS3 GAME"),FOnClicked::CreateLambda([this](){return AddPs3Game();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("SCAN FOLDER"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
   Inputs->AddSlot().AutoHeight()[Buttons];
   V->AddSlot().AutoHeight()[Panel(Inputs)];
   V->AddSlot().AutoHeight().Padding(0,19,0,7)[Label(TEXT("SAVED TITLES"))];
   V->AddSlot().AutoHeight()[SAssignNew(LibraryBox,SComboBox<TSharedPtr<FString>>).OptionsSource(&Library)
    .OnGenerateWidget_Lambda([](TSharedPtr<FString> It){return SNew(STextBlock).Text(FText::FromString(It.IsValid()?DisplayGameName(*It):TEXT("Unknown")));})
-   .OnSelectionChanged_Lambda([this](TSharedPtr<FString> It,ESelectInfo::Type){if(It.IsValid())GamePath->SetText(FText::FromString(*It));})
+   .OnSelectionChanged_Lambda([this](TSharedPtr<FString> It,ESelectInfo::Type){if(It.IsValid()){SelectedGameEntry=*It;GamePath->SetText(FText::FromString(EntryPath(*It)));}})
    [Text(TEXT("Choose a saved game"),15)]];
   auto Tests=SNew(SHorizontalBox);
   Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("CHECK IMPORTS"),FOnClicked::CreateLambda([this](){return Run(false,false);}))];
