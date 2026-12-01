@@ -26,6 +26,8 @@ $patched=$original.Replace($prefix,$pin)
 $patched=[regex]::Replace($patched,'CoyoteX\.cpp\?nocache=\d+','CoyoteX.cpp')
 $raw='https://raw.githubusercontent.com/kobyj609-hash/COYOTE-X-Update-/'+$sourceCommit+'/Recovery/Source/CoyoteX/CoyoteX.cpp'
 $temp=Join-Path $env:TEMP ('CoyoteX-586-'+[guid]::NewGuid()+'.cpp')
+$sourceBackup=$null
+$verifiedPackage=$false
 try {
  Invoke-WebRequest -UseBasicParsing -Uri $raw -OutFile $temp
  $source=[IO.File]::ReadAllText($temp)
@@ -36,6 +38,7 @@ try {
  Write-Host 'Source verified: full native seven-page layout, no WebBrowser.' -ForegroundColor Cyan
  $sourcePath=Join-Path $root 'Source\CoyoteX\CoyoteX.cpp'
  if(!(Test-Path -LiteralPath $sourcePath)){throw ('Project source not found: '+$sourcePath)}
+ $sourceBackup=[IO.File]::ReadAllBytes($sourcePath)
  Write-Host ('Installed version: '+$current+' | Output target: '+$targetVersion) -ForegroundColor Cyan
  [IO.File]::WriteAllText($builder,$patched,[Text.UTF8Encoding]::new($false))
  $started=[DateTime]::UtcNow
@@ -62,9 +65,14 @@ try {
    }
    if(!(@($paths | Where-Object {$_ -match '^payload/.*CoyoteX\.exe}).Count)){throw 'Launcher EXE not found in signed ZIP payload.'}
  }finally{$archive.Dispose()}
+ $verifiedPackage=$true
  Write-Host ('SUCCESS: '+$expectedZip) -ForegroundColor Green
  Write-Host 'Launcher was NOT installed. Use the signed local updater to install the ZIP.' -ForegroundColor Yellow
 }finally{
+ if(!$verifiedPackage -and $null -ne $sourceBackup){
+   [IO.File]::WriteAllBytes($sourcePath,$sourceBackup)
+   Write-Host 'Previous project C++ restored because package was not verified.' -ForegroundColor Yellow
+ }
  [IO.File]::WriteAllBytes($builder,$originalBytes)
  if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Force}
  Write-Host 'Original Builder script restored.' -ForegroundColor DarkGray
