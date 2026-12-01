@@ -90,7 +90,7 @@ class FCoyoteX : public IModuleInterface {
  FString OnlineURL, OnlineName;
  FReply Shortcut(){FString R=InstalledRoot();if(R.IsEmpty())return FReply::Handled();
  FString E=R/TEXT("CoyoteX.exe");E.ReplaceInline(TEXT("'"),TEXT("''"));R.ReplaceInline(TEXT("'"),TEXT("''"));
- FString A=FString::Printf(TEXT("-NoProfile -NonInteractive -Command \"$s=New-Object -ComObject WScript.Shell; $l=$s.CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Desktop'),'COYOTE X Cinematic.lnk')); $l.TargetPath='%s'; $l.WorkingDirectory='%s'; $l.Save()\""),*E,*R);
+ FString A=FString::Printf(TEXT("-NoProfile -NonInteractive -Command \"$s=New-Object -ComObject WScript.Shell; $l=$s.CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Desktop'),'COYOTE X Cinematic.lnk')); $l.TargetPath='%s'; $l.WorkingDirectory='%s'; $l.IconLocation='%s,0'; $l.Save()\""),*E,*R,*E);
  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*A,true,true,true,nullptr,0,nullptr,nullptr,nullptr,nullptr);if(H.IsValid())FPlatformProcess::CloseProc(H);return FReply::Handled();}
 
  bool OnlineBusy=false;
@@ -246,7 +246,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
     .OnClicked_Lambda([this,I](){SetPage(I);return FReply::Handled();})
     [SNew(SHorizontalBox)
      +SHorizontalBox::Slot().AutoWidth().Padding(0,0,12,0)[SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%02d"),I+1))).Font(FCoreStyle::GetDefaultFontStyle("Bold",11)).ColorAndOpacity(Purple())]
-     +SHorizontalBox::Slot().FillWidth(1)[SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold",13)).ColorAndOpacity_Lambda([this,I](){return Page==I?Ink():Muted();})]]];
+     +SHorizontalBox::Slot().FillWidth(1)[SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold",13)).ColorAndOpacity_Lambda([this,I](){return FSlateColor(Page==I?Ink():Muted());})]]];
  }
  TSharedRef<SWidget> PageHeader(const TCHAR* Title,const TCHAR* Subtitle){
   auto V=SNew(SVerticalBox);
@@ -457,13 +457,13 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Nav->AddSlot().AutoHeight().Padding(5,0,0,8)[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(FLinearColor(.45f,.9f,.73f,1.f))];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,1)[Text(TEXT("LOCAL MODE / WINDOWS"),11,false,Muted())];
   auto Switch=SNew(SWidgetSwitcher);
-  Switch->AddSlot()[DashboardPage(Version)];
-  Switch->AddSlot()[LibraryPage()];
-  Switch->AddSlot()[EnginesPage()];
-  Switch->AddSlot()[PerformancePage()];
-  Switch->AddSlot()[DownloadsPage()];
-  Switch->AddSlot()[UpdatesPage()];
-  Switch->AddSlot()[SettingsPage()];
+  Switch->AddSlot(INDEX_NONE)[DashboardPage(Version)];
+  Switch->AddSlot(INDEX_NONE)[LibraryPage()];
+  Switch->AddSlot(INDEX_NONE)[EnginesPage()];
+  Switch->AddSlot(INDEX_NONE)[PerformancePage()];
+  Switch->AddSlot(INDEX_NONE)[DownloadsPage()];
+  Switch->AddSlot(INDEX_NONE)[UpdatesPage()];
+  Switch->AddSlot(INDEX_NONE)[SettingsPage()];
   Pages=Switch;
   auto Bar=SNew(SHorizontalBox);
   Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Heading(TEXT("COYOTE X"),16)];
