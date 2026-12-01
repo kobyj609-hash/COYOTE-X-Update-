@@ -2,6 +2,12 @@
 #include "Widgets/Layout/SSpacer.h"
 #include "Misc/App.h"
 #include "CoreMinimal.h"
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <commdlg.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#pragma comment(lib, "Comdlg32.lib")
+#endif
 #include "Misc/MessageDialog.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Styling/CoreStyle.h"
@@ -38,6 +44,19 @@ class FCoyoteX : public IModuleInterface {
  TSharedPtr<SEditableTextBox> EnginePath, GamePath;
  TSharedPtr<STextBlock> Status;
  TSharedPtr<SEditableTextBox> UpdatePath;
+ FReply BrowseUpdate(){
+#if PLATFORM_WINDOWS
+ WCHAR Buffer[32768]={};
+ OPENFILENAMEW Dialog={};
+ Dialog.lStructSize=sizeof(Dialog);
+ Dialog.lpstrFilter=L"Update ZIP (*.zip)\0*.zip\0\0";
+ Dialog.lpstrFile=Buffer;
+ Dialog.nMaxFile=UE_ARRAY_COUNT(Buffer);
+ Dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+ Dialog.lpstrTitle=L"Select signed COYOTE X update";
+ if(::GetOpenFileNameW(&Dialog)){UpdatePath->SetText(FText::FromString(Buffer));Say(TEXT("ZIP selected. Signature will be checked during installation."));}
+#endif
+ return FReply::Handled();}
  FReply InstallUpdate(){
  if(Busy)return FReply::Handled();
  FString P=UpdatePath->GetText().ToString(); P.TrimStartAndEndInline(); P=FPaths::ConvertRelativePathToFull(P);
@@ -112,6 +131,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  Settings->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("SETTINGS & UPDATES"))];
  Settings->AddSlot().AutoHeight()[Action(TEXT("Fullscreen / Windowed"),FOnClicked::CreateRaw(this,&FCoyoteX::Full))];
  Settings->AddSlot().AutoHeight().Padding(0,16)[SAssignNew(UpdatePath,SEditableTextBox).HintText(FText::FromString(TEXT("Signed local update ZIP path")))];
+ Settings->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse ZIP..."),FOnClicked::CreateRaw(this,&FCoyoteX::BrowseUpdate))];
  Settings->AddSlot().AutoHeight()[Action(TEXT("Install signed local update"),FOnClicked::CreateRaw(this,&FCoyoteX::InstallUpdate))];
  return SAssignNew(Root,SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.012f,.008f,.025f,1.f)).Padding(24)[SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().Padding(0,0,24,0)[SNew(SBox).WidthOverride(210)[Panel(Nav)]]+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Pages,SWidgetSwitcher)+SWidgetSwitcher::Slot()[Home]+SWidgetSwitcher::Slot()[Lib]+SWidgetSwitcher::Slot()[Engines]+SWidgetSwitcher::Slot()[Perf]+SWidgetSwitcher::Slot()[Downloads]+SWidgetSwitcher::Slot()[Settings]]]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(SProgressBar).Percent_Lambda([this]()->TOptional<float>{return Busy?TOptional<float>():TOptional<float>(0.f);})]+SVerticalBox::Slot().AutoHeight()[SAssignNew(Status,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Ready - no game compatibility verified")))]]];
  }
