@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 $desktop=[Environment]::GetFolderPath('Desktop')
 $builder=Join-Path $desktop 'updater\Build-Update.ps1'
 if(!(Test-Path -LiteralPath $builder)){throw "Builder missing: $builder"}
-$base='https://raw.githubusercontent.com/kobyj609-hash/COYOTE-X-Update-/development-v5.8/Recovery/'
+$base='https://raw.githubusercontent.com/kobyj609-hash/COYOTE-X-Update-/571741ef8f00b01c1a657efe46ebaf3f6e583b7e/Recovery/'
 $work=Join-Path $env:TEMP ('CoyotePrep-'+[guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
