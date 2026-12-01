@@ -81,8 +81,47 @@ class FCoyoteX : public IModuleInterface {
  WCHAR Buffer[32768]={}; OPENFILENAMEW D={}; D.lStructSize=sizeof(D); D.lpstrFilter=L"Executable (*.exe)\0*.exe\0\0"; D.lpstrFile=Buffer; D.nMaxFile=UE_ARRAY_COUNT(Buffer); D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR; if(::GetOpenFileNameW(&D))return FString(Buffer);
 #endif
  return FString();}
- FReply SelectExe(TSharedPtr<SEditableTextBox> Field){FString P=PickExe();if(!P.IsEmpty())Field->SetText(FText::FromString(P));return FReply::Handled();}
- FReply OpenEngine(TSharedPtr<SEditableTextBox> Field){FString P=Field->GetText().ToString();if(!FPaths::FileExists(P)||!FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase)){Say(TEXT("Select a trusted emulator executable first."));return FReply::Handled();}auto H=FPlatformProcess::CreateProc(*P,TEXT(""),true,false,false,nullptr,0,*FPaths::GetPath(P),nullptr,nullptr,nullptr);if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("Emulator process started."));}else Say(TEXT("Could not start emulator."));return FReply::Handled();}
+ FString XeniaPathFile() const {
+  return FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")), TEXT("COYOTE X"), TEXT("XeniaPath.txt"));
+ }
+ FString DetectXeniaExe() const {
+  FString Saved;
+  if (FFileHelper::LoadFileToString(Saved, *XeniaPathFile())) {
+   Saved.TrimStartAndEndInline();
+   if (FPaths::FileExists(Saved) && FPaths::GetExtension(Saved).Equals(TEXT("exe"), ESearchCase::IgnoreCase)) return Saved;
+  }
+  const FString Local = FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+  if (Local.IsEmpty()) return FString();
+  for (const TCHAR* Filename : {TEXT("xenia_canary.exe"), TEXT("xenia.exe")}) {
+   const FString Candidate=FPaths::Combine(Local,TEXT("COYOTE X"),TEXT("Emulators"),TEXT("Xenia"),Filename);
+   if (FPaths::FileExists(Candidate)) return Candidate;
+  }
+  return FString();
+ }
+ FReply SelectExe(TSharedPtr<SEditableTextBox> Field) {
+  FString P=PickExe();
+  if(!P.IsEmpty()) {
+   Field->SetText(FText::FromString(P));
+   if(Field==XeniaPath) {
+    const FString Settings=XeniaPathFile();
+    IFileManager::Get().MakeDirectory(*FPaths::GetPath(Settings),true);
+    FFileHelper::SaveStringToFile(P,*Settings);
+   }
+  }
+  return FReply::Handled();
+ }
+ FReply OpenEngine(TSharedPtr<SEditableTextBox> Field){FString P=Field->GetText().ToString();P.TrimStartAndEndInline();if(!FPaths::FileExists(P)||!FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase)){Say(TEXT("Select a trusted emulator executable first."));return FReply::Handled();}auto H=FPlatformProcess::CreateProc(*P,TEXT(""),true,false,false,nullptr,0,*FPaths::GetPath(P),nullptr,nullptr,nullptr);if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("Emulator process started."));}else Say(TEXT("Could not start emulator. Check emulator files and Windows logs."));return FReply::Handled();}
+ FReply OpenXenia(){
+  FString P=XeniaPath.IsValid()?XeniaPath->GetText().ToString():FString();
+  P.TrimStartAndEndInline();
+  if(!FPaths::FileExists(P))P=DetectXeniaExe();
+  if(P.IsEmpty()||!FPaths::FileExists(P)||!FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase)){
+   Say(TEXT("Xenia not found. Install it or choose xenia_canary.exe with BROWSE EXE."));
+   return FReply::Handled();
+  }
+  XeniaPath->SetText(FText::FromString(P));
+  return OpenEngine(XeniaPath);
+ }
  FReply OpenSite(const TCHAR* URL){FPlatformProcess::LaunchURL(URL,nullptr,nullptr);return FReply::Handled();}
 
  TSharedPtr<STextBlock> Status;
@@ -443,9 +482,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Xenia->AddSlot().AutoHeight()[Label(TEXT("XBOX 360 EMULATOR"))];
   Xenia->AddSlot().AutoHeight().Padding(0,9,0,13)[Heading(TEXT("XENIA"),25)];
   Xenia->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Connect your local Xenia installation."),13,false,Muted())];
-  Xenia->AddSlot().AutoHeight()[SAssignNew(XeniaPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local Xenia EXE")))];
+  Xenia->AddSlot().AutoHeight()[SAssignNew(XeniaPath,SEditableTextBox).Text(FText::FromString(DetectXeniaExe())).HintText(FText::FromString(TEXT("Local Xenia EXE")))];
   Xenia->AddSlot().AutoHeight().Padding(0,10)[Ghost(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(XeniaPath);}))];
-  Xenia->AddSlot().AutoHeight()[Action(TEXT("OPEN XENIA"),FOnClicked::CreateLambda([this](){return OpenEngine(XeniaPath);}))];
+  Xenia->AddSlot().AutoHeight()[Action(TEXT("OPEN XENIA"),FOnClicked::CreateLambda([this](){return OpenXenia();}))];
   Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Panel(Xenia)];
   auto RPCS=SNew(SVerticalBox);
   RPCS->AddSlot().AutoHeight()[Label(TEXT("PLAYSTATION 3 EMULATOR"))];
