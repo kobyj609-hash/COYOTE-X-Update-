@@ -293,12 +293,14 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
      [SNew(SBorder).BorderImage(&ShowcaseBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
       [SNew(SBox).WidthOverride(110).HeightOverride(100)[SNew(SCoyoteMark)]]]];
    Tile->AddSlot().AutoHeight().Padding(0,13,0,5)
-    [Text(FPaths::GetBaseFilename(P),18,true)];
+    [Text(DisplayGameName(P),18,true)];
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
-    [Text(TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
+    [Text(IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
    Tile->AddSlot().AutoHeight()
-    [Action(TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
-     if(GamePath.IsValid()){GamePath->SetText(FText::FromString(P));Say(TEXT("Selected game: ")+FPaths::GetCleanFilename(P));}
+    [Action(IsXbox360File(P)?TEXT("PLAY WITH XENIA"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
+     if(GamePath.IsValid())GamePath->SetText(FText::FromString(P));
+     if(IsXbox360File(P))return LaunchXbox360(P);
+     Say(TEXT("Selected game: ")+FPaths::GetCleanFilename(P));
      return FReply::Handled();
     }))];
    Row->AddSlot().FillWidth(1).Padding(0,0,10,0)
@@ -315,8 +317,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    auto EmptyCopy=SNew(SVerticalBox);
    EmptyCopy->AddSlot().AutoHeight()[Heading(TEXT("YOUR COLLECTION STARTS HERE"),21)];
    EmptyCopy->AddSlot().AutoHeight().Padding(0,8,0,12)
-    [Text(TEXT("Add a trusted local EXE to see it as a game tile. COYOTE X never invents installed titles."),14,false,Muted())];
-   EmptyCopy->AddSlot().AutoHeight()[Ghost(TEXT("CHOOSE AN EXECUTABLE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
+    [Text(TEXT("Add your own Xbox 360 ISO/XEX or local EXE. COYOTE X never invents installed titles."),14,false,Muted())];
+   EmptyCopy->AddSlot().AutoHeight()[Ghost(TEXT("CHOOSE A GAME"),FOnClicked::CreateLambda([this](){return SelectGameFile();}))];
    Empty->AddSlot().FillWidth(1).VAlign(VAlign_Center)[EmptyCopy];
    GameCards->AddSlot().AutoHeight()[Panel(Empty)];
   }
@@ -324,21 +326,44 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
 
  TArray<TSharedPtr<FString>> Library;
  TSharedPtr<SComboBox<TSharedPtr<FString>>> LibraryBox;
- void Remember(const FString& P){for(auto& Item:Library) if(*Item==P)return; Library.Add(MakeShared<FString>(P)); TArray<FString> Rows; for(auto& Item:Library) Rows.Add(*Item); FFileHelper::SaveStringArrayToFile(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); if(LibraryBox) LibraryBox->RefreshOptions(); RefreshCards();}
- void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if(FPaths::FileExists(P)) Library.Add(MakeShared<FString>(P));}
+ void Remember(const FString& P){
+   for(auto& Item:Library)if(Item.IsValid()&&Item->Equals(P,ESearchCase::IgnoreCase)){Say(TEXT("Game is already in Library."));return;}
+   Library.Add(MakeShared<FString>(P));
+   TArray<FString> Rows;
+   for(auto& Item:Library)if(Item.IsValid())Rows.Add(*Item);
+   if(!FFileHelper::SaveStringArrayToFile(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt")))){
+    Library.Pop();Say(TEXT("Could not save Library file; check write permissions."));return;
+   }
+   if(LibraryBox)LibraryBox->RefreshOptions();
+   RefreshCards();
+   Say(TEXT("Added to Library: ")+DisplayGameName(P));
+  }
+ void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if(FPaths::FileExists(P)&&IsAllowedLibraryFile(P)) Library.Add(MakeShared<FString>(P));}
  FTSTicker::FDelegateHandle Tick;
  bool Busy=false;
  TSharedPtr<STextBlock> Phase;
 
  FReply Scan(){if(Busy)return FReply::Handled(); FString Dir=GamePath->GetText().ToString(); if(!FPaths::DirectoryExists(Dir)) Dir=TEXT("D:/Games"); if(!FPaths::DirectoryExists(Dir)){Say(TEXT("Enter a game folder in the title field."));return FReply::Handled();} SetBusy(true); Say(TEXT("Scanning file headers - no execution...")); Async(EAsyncExecution::ThreadPool,[this,Dir](){TArray<FString> Files; IFileManager::Get().FindFilesRecursive(Files,*Dir,TEXT("*"),true,false); TArray<FString> Rows; int32 PE=0, DLL=0, Manifests=0; for(const FString& P:Files){FString Name=FPaths::GetCleanFilename(P); if(Name.Equals(TEXT("appxmanifest.xml"),ESearchCase::IgnoreCase)||Name.Equals(TEXT("MicrosoftGame.Config"),ESearchCase::IgnoreCase)){++Manifests; Rows.Add(TEXT("MANIFEST: ")+P);} TUniquePtr<FArchive> A(IFileManager::Get().CreateFileReader(*P)); if(!A||A->TotalSize()<64)continue; uint16 M=0; *A<<M; if(M!=0x5a4d)continue; A->Seek(60); uint32 Offset=0; *A<<Offset; if(Offset<64||int64(Offset)+24>A->TotalSize())continue; A->Seek(Offset); uint32 Sig=0; uint16 Machine=0; *A<<Sig; *A<<Machine; if(Sig!=0x4550)continue; A->Seek(int64(Offset)+22); uint16 Flags=0; *A<<Flags; if(Flags&0x2000){++DLL;continue;} ++PE; Rows.Add(FString::Printf(TEXT("PE candidate machine=%04x: %s"),Machine,*P));} FString Summary=FString::Printf(TEXT("Scanned %d files | %d executable PE candidates | %d DLLs | %d manifests. No code executed."),Files.Num(),PE,DLL,Manifests); Rows.Insert(Summary,0); FString Report=FPaths::ProjectSavedDir()/TEXT("CoyoteScan.txt"); FFileHelper::SaveStringArrayToFile(Rows,*Report); AsyncTask(ENamedThreads::GameThread,[this,Summary,Report](){SetBusy(false);Say(Summary+TEXT("\n")+Report);});});return FReply::Handled();}
- FReply Browse(){FString P=GamePath->GetText().ToString(); P.TrimStartAndEndInline(); if(FPaths::FileExists(P)&&FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase)){Remember(P);Say(TEXT("Saved to library."));}else Say(TEXT("Paste the full path to a trusted Xbox EXE first."));return FReply::Handled();}
+ FReply Browse(){
+   if(!GamePath.IsValid()){Say(TEXT("Game field is unavailable."));return FReply::Handled();}
+   FString P=GamePath->GetText().ToString();P.TrimStartAndEndInline();
+   if(FPaths::FileExists(P)&&IsAllowedLibraryFile(P))Remember(P);
+   else Say(TEXT("Choose a local .iso, .xex or .exe file before ADD GAME."));
+   return FReply::Handled();
+  }
  void SetBusy(bool B){Busy=B; if(Phase) Phase->SetText(FText::FromString(B?TEXT("ENGINE SESSION ACTIVE"):TEXT("READY"))); if(auto* V=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))) V->Set(B?15.f:60.f,ECVF_SetByCode);}
 
  FString Base() const {return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());}
  void Say(const FString& S){if(Status) Status->SetText(FText::FromString(S));}
  FReply Full(){if(GEngine && GEngine->GetGameUserSettings()){auto* U=GEngine->GetGameUserSettings(); U->SetFullscreenMode(U->GetFullscreenMode()==EWindowMode::WindowedFullscreen?EWindowMode::Windowed:EWindowMode::WindowedFullscreen); U->ApplySettings(false);}return FReply::Handled();}
  FReply Cloud(){auto R=FHttpModule::Get().CreateRequest(); R->SetURL(TEXT("https://zxrokgzdgydeimmouiwn.supabase.co/functions/v1/update-manifest")); R->SetVerb(TEXT("GET")); R->OnProcessRequestComplete().BindLambda([this](FHttpRequestPtr,FHttpResponsePtr P,bool Ok){Say(Ok&&P.IsValid()&&P->GetResponseCode()==200?TEXT("Cloud reachable. Updates not installed by this build."):TEXT("Cloud unavailable."));});R->ProcessRequest();return FReply::Handled();}
- FReply Run(bool Probe,bool Execute){if(Busy)return FReply::Handled(); FString E=EnginePath->GetText().ToString(), G=Probe?Base()/TEXT("Probe/CoyoteProbe.exe"):GamePath->GetText().ToString(); FPaths::NormalizeFilename(E);FPaths::NormalizeFilename(G); if(!FPaths::FileExists(E)||!FPaths::FileExists(G)||E.Contains(TEXT("\""))||G.Contains(TEXT("\""))){Say(TEXT("Select valid engine and title files."));return FReply::Handled();} SetBusy(true);Say(TEXT("Checking Xbox imports...")); FString Report=FPaths::ProjectSavedDir()/TEXT("CoyoteReports")/FDateTime::UtcNow().ToString(); IFileManager::Get().MakeDirectory(*Report,true);
+ FReply Run(bool Probe,bool Execute){
+   if(!Probe&&GamePath.IsValid()&&IsXbox360File(GamePath->GetText().ToString())){
+    if(Execute)return LaunchXbox360(GamePath->GetText().ToString());
+    Say(TEXT("Xbox 360 ISO/XEX imports are checked inside Xenia. Choose PLAY GAME."));
+    return FReply::Handled();
+   }
+   if(Busy)return FReply::Handled(); FString E=EnginePath->GetText().ToString(), G=Probe?Base()/TEXT("Probe/CoyoteProbe.exe"):GamePath->GetText().ToString(); FPaths::NormalizeFilename(E);FPaths::NormalizeFilename(G); if(!FPaths::FileExists(E)||!FPaths::FileExists(G)||E.Contains(TEXT("\""))||G.Contains(TEXT("\""))){Say(TEXT("Select valid engine and title files."));return FReply::Handled();} SetBusy(true);Say(TEXT("Checking Xbox imports...")); FString Report=FPaths::ProjectSavedDir()/TEXT("CoyoteReports")/FDateTime::UtcNow().ToString(); IFileManager::Get().MakeDirectory(*Report,true);
  Async(EAsyncExecution::ThreadPool,[this,E,G,Report,Probe,Execute](){auto Invoke=[&](bool Exec,FString& Out){void* Read=nullptr;void* Write=nullptr; if(!FPlatformProcess::CreatePipe(Read,Write))return -1; FString Args=TEXT("run --console series-s --unimplemented trap ")+(Exec?FString(TEXT("--execute ")):FString())+TEXT("\"")+G+TEXT("\""); auto H=FPlatformProcess::CreateProc(*E,*Args,false,true,true,nullptr,0,*FPaths::GetPath(E),Write,nullptr,nullptr); int32 Code=-1; if(H.IsValid()){double Start=FPlatformTime::Seconds();while(FPlatformProcess::IsProcRunning(H)&&FPlatformTime::Seconds()-Start<60){{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::Sleep(.05f);}if(FPlatformProcess::IsProcRunning(H)){Out+=TEXT("\nCOYOTE_TIMEOUT\n"); FPlatformProcess::TerminateProc(H,true);FPlatformProcess::WaitForProc(H);}else FPlatformProcess::GetProcReturnCode(H,&Code);{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::CloseProc(H);}FPlatformProcess::ClosePipe(Read,Write);return Code;}; FString Bind,Output; int32 B=Invoke(false,Bind); FFileHelper::SaveStringToFile(Bind,*(Report/TEXT("bind.txt"))); TArray<FString> Lines;Bind.ParseIntoArrayLines(Lines);bool Ready=B==0&&Lines.Contains(TEXT("COYOTE_BIND missing_total=0"))&&Bind.Contains(TEXT("not executing"))&&!Bind.Contains(TEXT("missing dlls"))&&!Bind.Contains(TEXT("COYOTE_TIMEOUT")); FString Result=Ready?TEXT("Bind passed; execution not requested."):TEXT("Bind failed; execution blocked.");if(Ready&&Execute){int32 C=Invoke(true,Output);FFileHelper::SaveStringToFile(Output,*(Report/TEXT("runtime.txt")));bool Pass=C==0&&Output.Contains(TEXT("COYOTE: entry reached"))&&Output.Contains(TEXT("COYOTE: runtime init PASS"))&&Output.Contains(TEXT("COYOTE: CPU PASS"));Result=Probe?(Pass?TEXT("Synthetic first boot PASS"):TEXT("Synthetic first boot NOT VERIFIED")):FString::Printf(TEXT("Session exit %d; inspect logs; compatibility unverified"),C);}AsyncTask(ENamedThreads::GameThread,[this,Result,Report](){SetBusy(false);Say(Result+TEXT("\n")+Report);});});return FReply::Handled();}
  virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} if(auto* U=GEngine->GetGameUserSettings()){U->SetFullscreenMode(EWindowMode::Windowed);U->SetScreenResolution(FIntPoint(1280,800));U->ApplySettings(false);} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(BuildDashboard());if(!GIsEditor){Shortcut();}return false;}));}
  int32 Page=0;
@@ -497,22 +522,22 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    [SNew(STextBlock).Text_Lambda([this](){return FText::FromString(FString::Printf(TEXT("%d LOCAL TITLES"),Library.Num()));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(Muted())];
   V->AddSlot().AutoHeight().Padding(0,0,0,17)[LibraryBar];
   auto Inputs=SNew(SVerticalBox);
-  Inputs->AddSlot().AutoHeight().Padding(0,0,0,9)[Label(TEXT("GAME EXECUTABLE OR DIRECTORY"))];
-  Inputs->AddSlot().AutoHeight()[SAssignNew(GamePath,SEditableTextBox).HintText(FText::FromString(TEXT("Select a game EXE, or enter a directory to scan")))];
+  Inputs->AddSlot().AutoHeight().Padding(0,0,0,9)[Label(TEXT("GAME FILE (ISO / XEX / EXE) OR DIRECTORY"))];
+  Inputs->AddSlot().AutoHeight()[SAssignNew(GamePath,SEditableTextBox).HintText(FText::FromString(TEXT("Choose Xbox 360 ISO/XEX, local EXE, or directory to scan")))];
   auto Buttons=SNew(SHorizontalBox);
-  Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Action(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
+  Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Action(TEXT("BROWSE GAME"),FOnClicked::CreateLambda([this](){return SelectGameFile();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD GAME"),FOnClicked::CreateRaw(this,&FCoyoteX::Browse))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("SCAN FOLDER"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
   Inputs->AddSlot().AutoHeight()[Buttons];
   V->AddSlot().AutoHeight()[Panel(Inputs)];
   V->AddSlot().AutoHeight().Padding(0,19,0,7)[Label(TEXT("SAVED TITLES"))];
   V->AddSlot().AutoHeight()[SAssignNew(LibraryBox,SComboBox<TSharedPtr<FString>>).OptionsSource(&Library)
-   .OnGenerateWidget_Lambda([](TSharedPtr<FString> It){return SNew(STextBlock).Text(FText::FromString(It.IsValid()?FPaths::GetBaseFilename(*It):TEXT("Unknown")));})
+   .OnGenerateWidget_Lambda([](TSharedPtr<FString> It){return SNew(STextBlock).Text(FText::FromString(It.IsValid()?DisplayGameName(*It):TEXT("Unknown")));})
    .OnSelectionChanged_Lambda([this](TSharedPtr<FString> It,ESelectInfo::Type){if(It.IsValid())GamePath->SetText(FText::FromString(*It));})
    [Text(TEXT("Choose a saved game"),15)]];
   auto Tests=SNew(SHorizontalBox);
   Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("CHECK IMPORTS"),FOnClicked::CreateLambda([this](){return Run(false,false);}))];
-  Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("RUN 60-SECOND TEST"),FOnClicked::CreateLambda([this](){return Run(false,true);}))];
+  Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("PLAY GAME / TEST"),FOnClicked::CreateLambda([this](){return Run(false,true);}))];
   V->AddSlot().AutoHeight()[Tests];
   V->AddSlot().AutoHeight().Padding(0,24,0,11)[Heading(TEXT("YOUR COLLECTION"),20)];
   V->AddSlot().AutoHeight()[SAssignNew(GameCards,SVerticalBox)];RefreshCards();
@@ -548,7 +573,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   RPCS->AddSlot().AutoHeight()[Action(TEXT("OPEN RPCS3"),FOnClicked::CreateLambda([this](){return OpenEngine(RpcsPath);}))];
   Row->AddSlot().FillWidth(1)[Panel(RPCS)];
   V->AddSlot().AutoHeight()[Row];
-  V->AddSlot().AutoHeight().Padding(0,19)[Panel(Text(TEXT("Game tests are run from Library and require actual executable files. No compatibility is claimed without verification."),14,false,Muted()))];
+  V->AddSlot().AutoHeight().Padding(0,19)[Panel(Text(TEXT("Xbox 360 ISO/XEX games launch with Xenia from Library. Victory EXE testing remains separate. Compatibility is not guaranteed."),14,false,Muted()))];
   return V;
  }
 
