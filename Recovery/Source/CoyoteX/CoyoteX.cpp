@@ -182,7 +182,40 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
 
  TSharedPtr<SBorder> Root;
  TSharedPtr<SVerticalBox> GameCards;
- void RefreshCards(){if(!GameCards)return;GameCards->ClearChildren();for(const auto& Item:Library){FString P=*Item;GameCards->AddSlot().AutoHeight().Padding(0,4)[Panel(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(*FPaths::GetBaseFilename(P),18)]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(FPaths::GetCleanFilename(P)))]]+SHorizontalBox::Slot().AutoWidth()[Action(TEXT("SELECT"),FOnClicked::CreateLambda([this,P](){GamePath->SetText(FText::FromString(P));return FReply::Handled();}))])];}}
+
+ void RefreshCards(){
+  if(!GameCards)return;
+  GameCards->ClearChildren();
+  TSharedRef<SHorizontalBox> Row=SNew(SHorizontalBox);
+  int32 Index=0;
+  for(const auto& Item:Library){
+   const FString P=*Item;
+   if(Index%3==0){
+    Row=SNew(SHorizontalBox);
+    GameCards->AddSlot().AutoHeight().Padding(0,0,0,14)[Row];
+   }
+   auto Tile=SNew(SVerticalBox);
+   Tile->AddSlot().AutoHeight()
+    [SNew(SBox).HeightOverride(112)
+     [SNew(SBorder).BorderImage(&ShowcaseBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
+      [SNew(SBox).WidthOverride(110).HeightOverride(100)[SNew(SCoyoteMark)]]];
+   Tile->AddSlot().AutoHeight().Padding(0,13,0,5)
+    [Text(FPaths::GetBaseFilename(P),18,true)];
+   Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
+    [Text(TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
+   Tile->AddSlot().AutoHeight()
+    [Action(TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
+     if(GamePath.IsValid()){GamePath->SetText(FText::FromString(P));Say(TEXT("Selected game: ")+FPaths::GetCleanFilename(P));}
+     return FReply::Handled();
+    }))];
+   Row->AddSlot().FillWidth(1).Padding(0,0,10,0)
+    [SNew(SBox).HeightOverride(259)[Panel(Tile)]];
+   ++Index;
+  }
+  if(Index%3!=0 && Index>0){
+   for(int32 I=Index%3;I<3;++I)Row->AddSlot().FillWidth(1)[SNew(SSpacer)];
+  }
+ }
 
  TArray<TSharedPtr<FString>> Library;
  TSharedPtr<SComboBox<TSharedPtr<FString>>> LibraryBox;
@@ -351,7 +384,13 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  }
  TSharedRef<SWidget> LibraryPage(){
   auto V=SNew(SVerticalBox);
-  V->AddSlot().AutoHeight()[PageHeader(TEXT("GAME LIBRARY"),TEXT("Trusted local games and safe file inspection."))];
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("MY LIBRARY"),TEXT("Your own collection — not a store, and no invented game artwork."))];
+  auto LibraryBar=SNew(SHorizontalBox);
+  LibraryBar->AddSlot().AutoWidth().Padding(0,0,10,0)[Ghost(TEXT("ALL GAMES"),FOnClicked::CreateLambda([this](){Say(TEXT("Showing your saved local games."));return FReply::Handled();}))];
+  LibraryBar->AddSlot().AutoWidth().Padding(0,0,10,0)[Ghost(TEXT("ENGINE CENTER"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
+  LibraryBar->AddSlot().FillWidth(1).VAlign(VAlign_Center)
+   [SNew(STextBlock).Text_Lambda([this](){return FText::FromString(FString::Printf(TEXT("%d LOCAL TITLES"),Library.Num()));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(Muted())];
+  V->AddSlot().AutoHeight().Padding(0,0,0,17)[LibraryBar];
   auto Inputs=SNew(SVerticalBox);
   Inputs->AddSlot().AutoHeight().Padding(0,0,0,9)[Label(TEXT("GAME EXECUTABLE OR DIRECTORY"))];
   Inputs->AddSlot().AutoHeight()[SAssignNew(GamePath,SEditableTextBox).HintText(FText::FromString(TEXT("Select a game EXE, or enter a directory to scan")))];
@@ -372,7 +411,18 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   V->AddSlot().AutoHeight()[Tests];
   V->AddSlot().AutoHeight().Padding(0,24,0,11)[Heading(TEXT("YOUR COLLECTION"),20)];
   V->AddSlot().AutoHeight()[SAssignNew(GameCards,SVerticalBox)];RefreshCards();
-  if(Library.IsEmpty())V->AddSlot().AutoHeight()[Panel(Text(TEXT("No local games added yet. Select a trusted executable above."),14,false,Muted()))];
+  if(Library.IsEmpty()){
+   auto Empty=SNew(SHorizontalBox);
+   Empty->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,23,0)
+    [SNew(SBox).WidthOverride(98).HeightOverride(98)[SNew(SCoyoteMark)]];
+   auto EmptyCopy=SNew(SVerticalBox);
+   EmptyCopy->AddSlot().AutoHeight()[Heading(TEXT("YOUR COLLECTION STARTS HERE"),21)];
+   EmptyCopy->AddSlot().AutoHeight().Padding(0,8,0,12)
+    [Text(TEXT("Add a trusted local EXE to see it as a game tile. COYOTE X never invents installed titles."),14,false,Muted())];
+   EmptyCopy->AddSlot().AutoHeight()[Ghost(TEXT("CHOOSE AN EXECUTABLE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
+   Empty->AddSlot().FillWidth(1).VAlign(VAlign_Center)[EmptyCopy];
+   V->AddSlot().AutoHeight()[Panel(Empty)];
+  }
   return V;
  }
  TSharedRef<SWidget> EnginesPage(){
