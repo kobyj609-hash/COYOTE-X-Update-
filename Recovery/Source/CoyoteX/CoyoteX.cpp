@@ -1,3 +1,4 @@
+#include "HAL/PlatformMemory.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/Layout/SSpacer.h"
 #include "Misc/App.h"
@@ -41,7 +42,16 @@
 #include "Serialization/JsonSerializer.h"
 
 class FCoyoteX : public IModuleInterface {
- TSharedPtr<SEditableTextBox> EnginePath, GamePath;
+ TSharedPtr<SEditableTextBox> EnginePath, GamePath, XeniaPath, RpcsPath;
+ FString PickExe(){ 
+#if PLATFORM_WINDOWS
+ WCHAR Buffer[32768]={}; OPENFILENAMEW D={}; D.lStructSize=sizeof(D); D.lpstrFilter=L"Executable (*.exe)\0*.exe\0\0"; D.lpstrFile=Buffer; D.nMaxFile=UE_ARRAY_COUNT(Buffer); D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR; if(::GetOpenFileNameW(&D))return FString(Buffer);
+#endif
+ return FString();}
+ FReply SelectExe(TSharedPtr<SEditableTextBox> Field){FString P=PickExe();if(!P.IsEmpty())Field->SetText(FText::FromString(P));return FReply::Handled();}
+ FReply OpenEngine(TSharedPtr<SEditableTextBox> Field){FString P=Field->GetText().ToString();if(!FPaths::FileExists(P)||!FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase)){Say(TEXT("Select a trusted emulator executable first."));return FReply::Handled();}auto H=FPlatformProcess::CreateProc(*P,TEXT(""),true,false,false,nullptr,0,*FPaths::GetPath(P),nullptr,nullptr,nullptr);if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("Emulator process started."));}else Say(TEXT("Could not start emulator."));return FReply::Handled();}
+ FReply OpenSite(const TCHAR* URL){FPlatformProcess::LaunchURL(URL,nullptr,nullptr);return FReply::Handled();}
+
  TSharedPtr<STextBlock> Status;
  TSharedPtr<SEditableTextBox> UpdatePath;
  FReply BrowseUpdate(){
@@ -67,7 +77,7 @@ class FCoyoteX : public IModuleInterface {
 FString Temp = FPaths::CreateTempFilename(FPlatformProcess::UserTempDir(), TEXT("CoyoteUpdater"), TEXT(".ps1")); 
  if(IFileManager::Get().Copy(*Temp,*Helper)!=COPY_OK){Say(TEXT("Cannot stage updater."));return FReply::Handled();}
  FString Args=FString::Printf(TEXT("-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%s\" -Package \"%s\" -Root \"%s\" -LauncherPid %u"),*Temp,*P,*R,FPlatformProcess::GetCurrentProcessId());
-auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"), *Args, true, true, true, nullptr, 0, FPlatformProcess::UserTempDir(), nullptr, nullptr, nullptr);
+auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"), *Args, true, false, false, nullptr, 0, FPlatformProcess::UserTempDir(), nullptr, nullptr, nullptr);
  if(!H.IsValid()){Say(TEXT("Cannot start updater."));return FReply::Handled();} FPlatformProcess::CloseProc(H); FPlatformMisc::RequestExit(false);return FReply::Handled();}
 
  TSharedPtr<SBorder> Root;
@@ -104,11 +114,12 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  Nav->AddSlot().AutoHeight()[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY")))];
  auto Home=SNew(SVerticalBox);
  Home->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("YOUR GAMING UNIVERSE"),36)];
- Home->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("COYOTE X | CINEMATIC"),32)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text(FText::FromString(TEXT("Your library. Your engines. One launcher.")))]+SVerticalBox::Slot().AutoHeight()[Action(TEXT("OPEN LIBRARY"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(1);return FReply::Handled();}))])];
+ Home->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("COYOTE X | CINEMATIC"),32)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text(FText::FromString(TEXT("VICTORY  /  XENIA  /  RPCS3     |     GAME HUB")))]+SVerticalBox::Slot().AutoHeight()[Action(TEXT("OPEN LIBRARY"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(1);return FReply::Handled();}))])];
  Home->AddSlot().AutoHeight()[Action(TEXT("Check cloud connection"),FOnClicked::CreateRaw(this,&FCoyoteX::Cloud))];
  auto Lib=SNew(SVerticalBox);
  Lib->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("GAME LIBRARY"))];
  Lib->AddSlot().AutoHeight()[SAssignNew(GamePath,SEditableTextBox).HintText(FText::FromString(TEXT("Trusted title EXE or folder")))];
+ Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse game EXE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
  Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Add trusted title"),FOnClicked::CreateRaw(this,&FCoyoteX::Browse))];
  Lib->AddSlot().AutoHeight()[SAssignNew(LibraryBox,SComboBox<TSharedPtr<FString>>).OptionsSource(&Library).OnGenerateWidget_Lambda([](TSharedPtr<FString> Item){return SNew(STextBlock).Text(FText::FromString(FPaths::GetBaseFilename(*Item)));}).OnSelectionChanged_Lambda([this](TSharedPtr<FString> Item,ESelectInfo::Type){if(Item)GamePath->SetText(FText::FromString(*Item));})[SNew(STextBlock).Text(FText::FromString(TEXT("Select saved game")))]];
  Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Scan game folder"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
@@ -119,14 +130,25 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  Engines->AddSlot().AutoHeight()[Heading(TEXT("Victory"),22)];
  Engines->AddSlot().AutoHeight().Padding(0,8)[SAssignNew(EnginePath,SEditableTextBox).Text(FText::FromString(Base()/TEXT("EngineSource/target/release/victory.exe")))];
  Engines->AddSlot().AutoHeight()[Action(TEXT("Synthetic first boot"),FOnClicked::CreateLambda([this](){return Run(true,true);}))];
- Engines->AddSlot().AutoHeight().Padding(0,20)[SNew(STextBlock).Text(FText::FromString(TEXT("Xenia / RPCS3: integration pending")))];
+ Engines->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse Victory EXE"),FOnClicked::CreateLambda([this](){return SelectExe(EnginePath);}))];
+ Engines->AddSlot().AutoHeight().Padding(0,20,0,8)[Heading(TEXT("Xenia | Xbox 360"),22)];
+ Engines->AddSlot().AutoHeight()[SAssignNew(XeniaPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local Xenia executable")))];
+ Engines->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse Xenia"),FOnClicked::CreateLambda([this](){return SelectExe(XeniaPath);}))];
+ Engines->AddSlot().AutoHeight()[Action(TEXT("Open Xenia"),FOnClicked::CreateLambda([this](){return OpenEngine(XeniaPath);}))];
+ Engines->AddSlot().AutoHeight().Padding(0,20,0,8)[Heading(TEXT("RPCS3 | PlayStation 3"),22)];
+ Engines->AddSlot().AutoHeight()[SAssignNew(RpcsPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local RPCS3 executable")))];
+ Engines->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse RPCS3"),FOnClicked::CreateLambda([this](){return SelectExe(RpcsPath);}))];
+ Engines->AddSlot().AutoHeight()[Action(TEXT("Open RPCS3"),FOnClicked::CreateLambda([this](){return OpenEngine(RpcsPath);}))];
  auto Perf=SNew(SVerticalBox);
  Perf->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("PERFORMANCE"))];
  Perf->AddSlot().AutoHeight()[Panel(SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",24)).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("Launcher frame rate: %.1f FPS"),1.0/FMath::Max(FApp::GetDeltaTime(),0.0001)));}))];
+ Perf->AddSlot().AutoHeight().Padding(0,12)[Panel(SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("System RAM available: %.2f GB"),double(M.AvailablePhysical)/1073741824.0));}))];
  Perf->AddSlot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text(FText::FromString(TEXT("Game FPS and GPU telemetry not connected.")))];
  auto Downloads=SNew(SVerticalBox);
  Downloads->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("DOWNLOADS"))];
- Downloads->AddSlot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Automatic downloads not connected.")))];
+ Downloads->AddSlot().AutoHeight()[Action(TEXT("Xenia official downloads"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://xenia.jp/download/"));}))];
+ Downloads->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("RPCS3 official downloads"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://rpcs3.net/download"));}))];
+ Downloads->AddSlot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Downloads open in your browser. Select installed executables in Engines.")))];
  auto Settings=SNew(SVerticalBox);
  Settings->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("SETTINGS & UPDATES"))];
  Settings->AddSlot().AutoHeight()[Action(TEXT("Fullscreen / Windowed"),FOnClicked::CreateRaw(this,&FCoyoteX::Full))];
