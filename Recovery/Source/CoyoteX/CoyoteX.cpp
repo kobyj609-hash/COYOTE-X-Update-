@@ -2,6 +2,7 @@
 #include "Rendering/DrawElementTypes.h"
 #include <initializer_list>
 #include "HAL/PlatformMemory.h"
+#include "HAL/PlatformMisc.h"
 #include "Styling/SlateTypes.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Widgets/Images/SImage.h"
@@ -489,8 +490,11 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Device->AddSlot().AutoHeight().Padding(0,0,0,17)[Heading(TEXT("YOUR PC"),23)];
   Device->AddSlot().AutoHeight().Padding(0,0,0,7)
    [Text(TEXT("●   LAUNCHER RENDERING"),13,true,FLinearColor(.45f,.88f,.70f,1.f))];
-  Device->AddSlot().AutoHeight().Padding(0,0,0,14)
+  Device->AddSlot().AutoHeight().Padding(0,0,0,12)
    [Text(TEXT("The numbers above are read from the running application and Windows memory statistics."),13,false,Muted())];
+  Device->AddSlot().AutoHeight().Padding(0,0,0,7)[Label(TEXT("DETECTED GRAPHICS ADAPTER"))];
+  Device->AddSlot().AutoHeight().Padding(0,0,0,13)
+   [Text(FPlatformMisc::GetPrimaryGPUBrand(),16,true,Ink())];
   Device->AddSlot().AutoHeight().Padding(0,0,0,11)[Label(TEXT("GPU UTILIZATION / TEMPERATURE / VRAM"))];
   Device->AddSlot().AutoHeight().Padding(0,0,0,20)
    [Text(TEXT("NOT CONNECTED  —  telemetry provider required"),14,true,Ink())];
