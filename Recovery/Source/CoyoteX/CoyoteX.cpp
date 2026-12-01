@@ -148,6 +148,7 @@ class FCoyoteX : public IModuleInterface {
    ActionName.Equals(TEXT("Extract"),ESearchCase::CaseSensitive)||
    ActionName.Equals(TEXT("Boot"),ESearchCase::CaseSensitive)||
    ActionName.Equals(TEXT("FirstBoot"),ESearchCase::CaseSensitive);
+  if(ActionName.Equals(TEXT("FirstBoot"),ESearchCase::CaseSensitive)&&!FPaths::GetExtension(P).Equals(TEXT("pkg"),ESearchCase::IgnoreCase))P.Empty();
   if(NeedGame&&P.IsEmpty())P=PickPs5File();
   if(NeedGame&&!FPaths::FileExists(P)){Say(TEXT("Select a PS5 .pkg, .zar or eboot.bin file in Library first."));return FReply::Handled();}
   if(P.Contains(TEXT("\""))){Say(TEXT("Invalid path contains a double quote."));return FReply::Handled();}
