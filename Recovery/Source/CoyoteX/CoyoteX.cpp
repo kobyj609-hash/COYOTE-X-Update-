@@ -228,6 +228,39 @@ class FCoyoteX : public IModuleInterface {
   }
   return FReply::Handled();
  }
+ FReply OpenRpcs3(){
+  FString P=RpcsPath.IsValid()?RpcsPath->GetText().ToString():FString();
+  P.TrimStartAndEndInline();
+  if(!FPaths::FileExists(P))P=DetectRpcs3Exe();
+  if(!FPaths::FileExists(P)){
+   Say(TEXT("RPCS3 not found. Select rpcs3.exe in Engine Center using BROWSE EXE."));
+   return FReply::Handled();
+  }
+  if(RpcsPath.IsValid())RpcsPath->SetText(FText::FromString(P));
+  return OpenEngine(RpcsPath);
+ }
+ FReply LaunchPs3(const FString& Entry){
+  const FString P=EntryPath(Entry);
+  if(!IsPs3Entry(Entry)||!FPaths::FileExists(P)){
+   Say(TEXT("PS3 game not found; re-add it from its current location."));
+   return FReply::Handled();
+  }
+  FString Exe=RpcsPath.IsValid()?RpcsPath->GetText().ToString():FString();
+  Exe.TrimStartAndEndInline();if(!FPaths::FileExists(Exe))Exe=DetectRpcs3Exe();
+  if(!FPaths::FileExists(Exe)){
+   Say(TEXT("RPCS3 not configured; select rpcs3.exe in Engine Center."));
+   return FReply::Handled();
+  }
+  if(RpcsPath.IsValid())RpcsPath->SetText(FText::FromString(Exe));
+  const bool Iso=FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase);
+  const FString Args=Iso?FString():FString::Printf(TEXT("--no-gui \"%s\""),*P);
+  auto H=FPlatformProcess::CreateProc(*Exe,*Args,true,false,false,nullptr,0,*FPaths::GetPath(Exe),nullptr,nullptr,nullptr);
+  if(H.IsValid()){
+   FPlatformProcess::CloseProc(H);
+   Say(Iso?TEXT("RPCS3 opened. Use File > Add ISO Games to import PS3 ISO. A disc key may be required."):TEXT("RPCS3 start requested. Check the game window and RPCS3.log."));
+  }else Say(TEXT("RPCS3 could not start. Check emulator files and firmware."));
+  return FReply::Handled();
+ }
  FReply OpenSite(const TCHAR* URL){FPlatformProcess::LaunchURL(URL,nullptr,nullptr);return FReply::Handled();}
 
  TSharedPtr<STextBlock> Status;
