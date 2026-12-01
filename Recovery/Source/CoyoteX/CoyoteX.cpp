@@ -178,6 +178,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  TSharedPtr<SWidgetSwitcher> Pages;
  TSharedRef<SWidget> Heading(const TCHAR* Name,int32 Size=28){return SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold",Size)).ColorAndOpacity(FLinearColor(.78f,.52f,1.f,1.f));}
  FButtonStyle CinematicButton;
+ FSlateRoundedBoxBrush LogoBrush{FLinearColor(.18f,.055f,.32f,1.f),12.f};
+ TSharedRef<SWidget> Brand(){return SNew(SBorder).BorderImage(&LogoBrush).Padding(12)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Justification(ETextJustify::Center).Font(FCoreStyle::GetDefaultFontStyle("Bold",32)).ColorAndOpacity(FLinearColor(.82f,.57f,1.f,1.f)).Text(FText::FromString(TEXT("CX")))]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Justification(ETextJustify::Center).Text(FText::FromString(TEXT("COYOTE X")))]];}
+
  FSlateRoundedBoxBrush CardBrush{FLinearColor(.035f,.022f,.055f,1.f),12.f};
  FSlateRoundedBoxBrush BackBrush{FLinearColor(.009f,.006f,.016f,1.f),0.f};
  TSharedRef<SWidget> Action(const TCHAR* Name,FOnClicked Click){return SNew(SButton).ButtonStyle(&CinematicButton).ContentPadding(FMargin(16,10)).ButtonColorAndOpacity(FLinearColor::White).OnClicked(Click)[SNew(STextBlock).Text(FText::FromString(Name)).ColorAndOpacity(FLinearColor::White)];}
@@ -186,6 +189,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  CinematicButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.13f,.065f,.23f,1.f),8.f)).SetHovered(FSlateRoundedBoxBrush(FLinearColor(.32f,.12f,.55f,1.f),8.f)).SetPressed(FSlateRoundedBoxBrush(FLinearColor(.20f,.07f,.35f,1.f),8.f));
  auto Nav=SNew(SVerticalBox);
  const TCHAR* Names[]={TEXT("HOME"),TEXT("LIBRARY"),TEXT("ENGINES"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS")};
+ Nav->AddSlot().AutoHeight().Padding(0,0,0,8)[Brand()];
  Nav->AddSlot().AutoHeight().Padding(0,0,0,28)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("COYOTE X"),26)]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("CINEMATIC EDITION"))).ColorAndOpacity(FLinearColor(.5f,.7f,.75f,1.f))]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SBox).HeightOverride(3)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor_Lambda([](){float A=.55f+.35f*FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(),1000.0))*2.f);return FSlateColor(FLinearColor(A*.65f,.12f,A,1.f));})]]];
  for(int32 I=0;I<UE_ARRAY_COUNT(Names);++I){Nav->AddSlot().AutoHeight().Padding(0,4)[Action(Names[I],FOnClicked::CreateLambda([this,I](){Page=I;Pages->SetActiveWidgetIndex(I);return FReply::Handled();}))];}
  Nav->AddSlot().FillHeight(1)[SNew(SSpacer)];
