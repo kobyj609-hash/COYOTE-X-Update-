@@ -5,6 +5,7 @@
 #include "Styling/SlateTypes.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Widgets/Images/SImage.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/Layout/SSpacer.h"
 #include "Misc/App.h"
@@ -204,81 +205,283 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} if(auto* U=GEngine->GetGameUserSettings()){U->SetFullscreenMode(EWindowMode::Windowed);U->SetScreenResolution(FIntPoint(1280,800));U->ApplySettings(false);} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(BuildDashboard());if(!GIsEditor){Shortcut();}return false;}));}
  int32 Page=0;
  TSharedPtr<SWidgetSwitcher> Pages;
- TSharedRef<SWidget> Heading(const TCHAR* Name,int32 Size=28){return SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold",Size)).ColorAndOpacity(FLinearColor(.78f,.52f,1.f,1.f));}
- FButtonStyle CinematicButton;
- FSlateRoundedBoxBrush LogoBrush{FLinearColor(.18f,.055f,.32f,1.f),12.f};
- TSharedRef<SWidget> Brand(){return SNew(SBorder).BorderImage(&LogoBrush).Padding(12)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Justification(ETextJustify::Center).Font(FCoreStyle::GetDefaultFontStyle("Bold",32)).ColorAndOpacity(FLinearColor(.82f,.57f,1.f,1.f)).Text(FText::FromString(TEXT("CX")))]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Justification(ETextJustify::Center).Text(FText::FromString(TEXT("COYOTE X")))]];}
 
- FSlateRoundedBoxBrush CardBrush{FLinearColor(.035f,.022f,.055f,1.f),12.f};
- FSlateRoundedBoxBrush BackBrush{FLinearColor(.009f,.006f,.016f,1.f),0.f};
- TSharedRef<SWidget> Action(const TCHAR* Name,FOnClicked Click){return SNew(SButton).ButtonStyle(&CinematicButton).ContentPadding(FMargin(16,10)).ButtonColorAndOpacity(FLinearColor::White).OnClicked(Click)[SNew(STextBlock).Text(FText::FromString(Name)).ColorAndOpacity(FLinearColor::White)];}
- TSharedRef<SWidget> Panel(TSharedRef<SWidget> Body){return SNew(SBorder).BorderImage(&CardBrush).BorderBackgroundColor(FLinearColor::White).Padding(24)[Body];}
- TSharedRef<SWidget> BuildDashboard(){
- CinematicButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.13f,.065f,.23f,1.f),8.f)).SetHovered(FSlateRoundedBoxBrush(FLinearColor(.32f,.12f,.55f,1.f),8.f)).SetPressed(FSlateRoundedBoxBrush(FLinearColor(.20f,.07f,.35f,1.f),8.f));
- auto Nav=SNew(SVerticalBox);
- const TCHAR* Names[]={TEXT("HOME"),TEXT("LIBRARY"),TEXT("ENGINES"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS")};
- Nav->AddSlot().AutoHeight().Padding(0,0,0,8)[Brand()];
- Nav->AddSlot().AutoHeight().Padding(0,0,0,28)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("COYOTE X"),26)]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("CINEMATIC EDITION"))).ColorAndOpacity(FLinearColor(.5f,.7f,.75f,1.f))]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(SBox).HeightOverride(3)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor_Lambda([](){float A=.55f+.35f*FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(),1000.0))*2.f);return FSlateColor(FLinearColor(A*.65f,.12f,A,1.f));})]]];
- for(int32 I=0;I<UE_ARRAY_COUNT(Names);++I){Nav->AddSlot().AutoHeight().Padding(0,4)[Action(Names[I],FOnClicked::CreateLambda([this,I](){Page=I;Pages->SetActiveWidgetIndex(I);return FReply::Handled();}))];}
- Nav->AddSlot().FillHeight(1)[SNew(SSpacer)];
- Nav->AddSlot().AutoHeight()[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY")))];
- auto Home=SNew(SVerticalBox);
- Home->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("DASHBOARD"),30)];
- Home->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(260)[Panel(SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Heading(TEXT("ONE LAUNCHER.  MORE WORLDS."),27)]+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(230).HeightOverride(230)[SNew(SCoyoteMark)]])]];
- Home->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("COYOTE X  /  CINEMATIC"),38)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text(FText::FromString(TEXT("BUILD   /   OPTIMIZE   /   UPDATE   /   PLAY")))]+SVerticalBox::Slot().AutoHeight()[Action(TEXT("OPEN LIBRARY"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(1);return FReply::Handled();}))])];
- Home->AddSlot().AutoHeight().Padding(0,8)[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,8,0)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("INSTALLED VERSION"),16)]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",28)).Text_Lambda([this](){FString V;FFileHelper::LoadFileToString(V,*(InstalledRoot()/TEXT("CoyoteVersion.txt")));V.TrimStartAndEndInline();return FText::FromString(V.IsEmpty()?FString(TEXT("Unknown")):V);})])]+SHorizontalBox::Slot().FillWidth(1)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("UPDATE ENGINE"),16)]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Action(TEXT("BUILD & INSTALL"),FOnClicked::CreateRaw(this,&FCoyoteX::BuildAndInstall))])]];
- Home->AddSlot().AutoHeight().Padding(0,12)[Heading(TEXT("ENGINE INTEGRATIONS"),22)];
- Home->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1).Padding(0,0,6,0)[Panel(Action(TEXT("VICTORY"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(2);return FReply::Handled();})))]+SHorizontalBox::Slot().FillWidth(1).Padding(6,0)[Panel(Action(TEXT("XENIA"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(2);return FReply::Handled();})))]+SHorizontalBox::Slot().FillWidth(1).Padding(6,0,0,0)[Panel(Action(TEXT("RPCS3"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(2);return FReply::Handled();})))]];
- Home->AddSlot().AutoHeight().Padding(0,12)[Action(TEXT("Check cloud connection"),FOnClicked::CreateRaw(this,&FCoyoteX::Cloud))];
- auto Lib=SNew(SVerticalBox);
- Lib->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("GAME LIBRARY"))];
- Lib->AddSlot().AutoHeight()[SAssignNew(GamePath,SEditableTextBox).HintText(FText::FromString(TEXT("Trusted title EXE or folder")))];
- Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse game EXE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
- Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Add trusted title"),FOnClicked::CreateRaw(this,&FCoyoteX::Browse))];
- Lib->AddSlot().AutoHeight()[SAssignNew(LibraryBox,SComboBox<TSharedPtr<FString>>).OptionsSource(&Library).OnGenerateWidget_Lambda([](TSharedPtr<FString> Item){return SNew(STextBlock).Text(FText::FromString(FPaths::GetBaseFilename(*Item)));}).OnSelectionChanged_Lambda([this](TSharedPtr<FString> Item,ESelectInfo::Type){if(Item)GamePath->SetText(FText::FromString(*Item));})[SNew(STextBlock).Text(FText::FromString(TEXT("Select saved game")))]];
- Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Scan game folder"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
- Lib->AddSlot().AutoHeight()[Action(TEXT("Check imports"),FOnClicked::CreateLambda([this](){return Run(false,false);}))];
- Lib->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Run 60-second test"),FOnClicked::CreateLambda([this](){return Run(false,true);}))];
- Lib->AddSlot().AutoHeight().Padding(0,16)[Heading(TEXT("YOUR COLLECTION"),22)];
- Lib->AddSlot().AutoHeight()[SAssignNew(GameCards,SVerticalBox)];RefreshCards();
- auto Engines=SNew(SVerticalBox);
- Engines->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("ENGINE CENTER"))];
- Engines->AddSlot().AutoHeight()[Heading(TEXT("Victory"),22)];
- Engines->AddSlot().AutoHeight().Padding(0,8)[SAssignNew(EnginePath,SEditableTextBox).Text(FText::FromString(Base()/TEXT("EngineSource/target/release/victory.exe")))];
- Engines->AddSlot().AutoHeight()[Action(TEXT("Synthetic first boot"),FOnClicked::CreateLambda([this](){return Run(true,true);}))];
- Engines->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse Victory EXE"),FOnClicked::CreateLambda([this](){return SelectExe(EnginePath);}))];
- Engines->AddSlot().AutoHeight().Padding(0,20,0,8)[Heading(TEXT("Xenia | Xbox 360"),22)];
- Engines->AddSlot().AutoHeight()[SAssignNew(XeniaPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local Xenia executable")))];
- Engines->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse Xenia"),FOnClicked::CreateLambda([this](){return SelectExe(XeniaPath);}))];
- Engines->AddSlot().AutoHeight()[Action(TEXT("Open Xenia"),FOnClicked::CreateLambda([this](){return OpenEngine(XeniaPath);}))];
- Engines->AddSlot().AutoHeight().Padding(0,20,0,8)[Heading(TEXT("RPCS3 | PlayStation 3"),22)];
- Engines->AddSlot().AutoHeight()[SAssignNew(RpcsPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local RPCS3 executable")))];
- Engines->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse RPCS3"),FOnClicked::CreateLambda([this](){return SelectExe(RpcsPath);}))];
- Engines->AddSlot().AutoHeight()[Action(TEXT("Open RPCS3"),FOnClicked::CreateLambda([this](){return OpenEngine(RpcsPath);}))];
- auto Perf=SNew(SVerticalBox);
- Perf->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("PERFORMANCE"))];
- Perf->AddSlot().AutoHeight()[Panel(SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",24)).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("Launcher frame rate: %.1f FPS"),1.0/FMath::Max(FApp::GetDeltaTime(),0.0001)));}))];
- Perf->AddSlot().AutoHeight().Padding(0,12)[Panel(SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("System RAM available: %.2f GB"),double(M.AvailablePhysical)/1073741824.0));}))];
- Perf->AddSlot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text(FText::FromString(TEXT("Game FPS and GPU telemetry not connected.")))];
- auto Downloads=SNew(SVerticalBox);
- Downloads->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("DOWNLOADS"))];
- Downloads->AddSlot().AutoHeight()[Action(TEXT("Xenia official downloads"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://xenia.jp/download/"));}))];
- Downloads->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("RPCS3 official downloads"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://rpcs3.net/download"));}))];
- Downloads->AddSlot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Downloads open in your browser. Select installed executables in Engines.")))];
- auto Updates=SNew(SVerticalBox);
- auto Settings=SNew(SVerticalBox);
- Settings->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("SETTINGS & UPDATES"))];
- Settings->AddSlot().AutoHeight()[Action(TEXT("Fullscreen / Windowed"),FOnClicked::CreateRaw(this,&FCoyoteX::Full))];
- Settings->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Create desktop shortcut"),FOnClicked::CreateRaw(this,&FCoyoteX::Shortcut))];
- Updates->AddSlot().AutoHeight().Padding(0,16)[Heading(TEXT("UPDATE MANAGEMENT"),28)];
- Updates->AddSlot().AutoHeight().Padding(0,8)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("BACKGROUND UPDATE ENGINE"),20)]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Source  >  Compile  >  Package  >  Sign  >  Install")))]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this](){return FText::FromString(OnlineBusy?TEXT("Background operation active"):TEXT("Ready for update"));})])];
- Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("BUILD & INSTALL IN BACKGROUND"),FOnClicked::CreateRaw(this,&FCoyoteX::BuildAndInstall))];
- Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("CHECK FOR UPDATES"),FOnClicked::CreateRaw(this,&FCoyoteX::CheckOnline))];
- Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("DOWNLOAD & INSTALL"),FOnClicked::CreateRaw(this,&FCoyoteX::DownloadOnline))];
- Updates->AddSlot().AutoHeight().Padding(0,16)[SAssignNew(UpdatePath,SEditableTextBox).HintText(FText::FromString(TEXT("Signed local update ZIP path")))];
- Updates->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse ZIP..."),FOnClicked::CreateRaw(this,&FCoyoteX::BrowseUpdate))];
- Updates->AddSlot().AutoHeight()[Action(TEXT("Install signed local update"),FOnClicked::CreateRaw(this,&FCoyoteX::InstallUpdate))];
- return SAssignNew(Root,SBorder).BorderImage(&BackBrush).BorderBackgroundColor(FLinearColor::White).Padding(24)[SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().Padding(0,0,24,0)[SNew(SBox).WidthOverride(210)[Panel(Nav)]]+SHorizontalBox::Slot().FillWidth(1)[SNew(SVerticalBox)+SVerticalBox::Slot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[SAssignNew(Pages,SWidgetSwitcher)+SWidgetSwitcher::Slot()[Home]+SWidgetSwitcher::Slot()[Lib]+SWidgetSwitcher::Slot()[Engines]+SWidgetSwitcher::Slot()[Perf]+SWidgetSwitcher::Slot()[Downloads]+SWidgetSwitcher::Slot()[Updates]+SWidgetSwitcher::Slot()[Settings]]]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(SProgressBar).Percent_Lambda([this]()->TOptional<float>{return (Busy||OnlineBusy)?TOptional<float>():TOptional<float>(0.f);})]+SVerticalBox::Slot().AutoHeight()[SAssignNew(Status,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Ready - no game compatibility verified")))]]+SHorizontalBox::Slot().AutoWidth().Padding(16,0,0,0)[SNew(SBox).WidthOverride(220)[Panel(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Heading(TEXT("PERFORMANCE"),18)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(STextBlock).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("Launcher FPS: %.0f"),1.0/FMath::Max(FApp::GetDeltaTime(),0.0001)));})]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("Free RAM: %.1f GB"),double(M.AvailablePhysical)/1073741824.0));})]+SVerticalBox::Slot().AutoHeight().Padding(0,20,0,8)[Heading(TEXT("UPDATES"),18)]+SVerticalBox::Slot().AutoHeight()[Action(TEXT("Check GitHub"),FOnClicked::CreateRaw(this,&FCoyoteX::CheckOnline))]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[Action(TEXT("Update Center"),FOnClicked::CreateLambda([this](){Pages->SetActiveWidgetIndex(5);return FReply::Handled();}))])]]];
+ static FLinearColor Ink(){return FLinearColor(.97f,.95f,1.f,1.f);}
+ static FLinearColor Muted(){return FLinearColor(.67f,.62f,.74f,1.f);}
+ static FLinearColor Purple(){return FLinearColor(.67f,.43f,.99f,1.f);}
+ FButtonStyle CinematicButton,QuietButton,NavButton;
+ FSlateRoundedBoxBrush CardBrush{FLinearColor(.074f,.054f,.116f,1.f),17.f};
+ FSlateRoundedBoxBrush HeroBrush{FLinearColor(.133f,.072f,.225f,1.f),22.f};
+ FSlateRoundedBoxBrush BackBrush{FLinearColor(.025f,.018f,.043f,1.f),0.f};
+ FSlateRoundedBoxBrush SidebarBrush{FLinearColor(.046f,.033f,.074f,1.f),0.f};
+ FSlateRoundedBoxBrush TopBrush{FLinearColor(.055f,.04f,.089f,1.f),0.f};
+ FSlateRoundedBoxBrush NavBrush{FLinearColor::White,10.f};
+ TSharedRef<SWidget> Text(const FString& S,int32 Size=15,bool Bold=false,FLinearColor Color=Ink()){
+  return SNew(STextBlock).Text(FText::FromString(S)).Font(FCoreStyle::GetDefaultFontStyle(Bold?TEXT("Bold"):TEXT("Regular"),Size)).ColorAndOpacity(Color).AutoWrapText(true);
  }
+ TSharedRef<SWidget> Heading(const TCHAR* Name,int32 Size=28){return Text(FString(Name),Size,true);}
+ TSharedRef<SWidget> Label(const TCHAR* Name){return Text(FString(Name),12,true,FLinearColor(.78f,.57f,1.f,1.f));}
+ TSharedRef<SWidget> Action(const TCHAR* Name,FOnClicked Click){
+  return SNew(SButton).ButtonStyle(&CinematicButton).ContentPadding(FMargin(18,11)).OnClicked(Click)
+   [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",13)).ColorAndOpacity(Ink()).Text(FText::FromString(Name))];
+ }
+ TSharedRef<SWidget> Ghost(const TCHAR* Name,FOnClicked Click){
+  return SNew(SButton).ButtonStyle(&QuietButton).ContentPadding(FMargin(16,10)).OnClicked(Click)
+   [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold",13)).ColorAndOpacity(Ink()).Text(FText::FromString(Name))];
+ }
+ TSharedRef<SWidget> Panel(TSharedRef<SWidget> Body){return SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(20))[Body];}
+ TSharedRef<SWidget> Brand(){
+  auto Wordmark=SNew(SVerticalBox);
+  Wordmark->AddSlot().AutoHeight()[Heading(TEXT("COYOTE X"),23)];
+  Wordmark->AddSlot().AutoHeight().Padding(0,4)[Label(TEXT("C I N E M A T I C"))];
+  return SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().Padding(0,0,9,0).VAlign(VAlign_Center)
+   [SNew(SBox).WidthOverride(63).HeightOverride(63)[SNew(SCoyoteMark)]]
+   +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Wordmark];
+ }
+ void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<7){Page=I;Pages->SetActiveWidgetIndex(I);}}
+ TSharedRef<SWidget> NavItem(const TCHAR* Name,int32 I){
+  return SNew(SBorder).BorderImage(&NavBrush)
+   .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.24f,.13f,.38f,1.f):FLinearColor(.046f,.033f,.074f,1.f));})
+   [SNew(SButton).ButtonStyle(&NavButton).ContentPadding(FMargin(12,10))
+    .OnClicked_Lambda([this,I](){SetPage(I);return FReply::Handled();})
+    [SNew(SHorizontalBox)
+     +SHorizontalBox::Slot().AutoWidth().Padding(0,0,12,0)[SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%02d"),I+1))).Font(FCoreStyle::GetDefaultFontStyle("Bold",11)).ColorAndOpacity(Purple())]
+     +SHorizontalBox::Slot().FillWidth(1)[SNew(STextBlock).Text(FText::FromString(Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold",13)).ColorAndOpacity_Lambda([this,I](){return Page==I?Ink():Muted();})]]];
+ }
+ TSharedRef<SWidget> PageHeader(const TCHAR* Title,const TCHAR* Subtitle){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[Heading(Title,32)];
+  V->AddSlot().AutoHeight().Padding(0,7,0,21)[Text(Subtitle,14,false,Muted())];
+  return V;
+ }
+ TSharedRef<SWidget> Metric(const TCHAR* Title,TSharedRef<SWidget> Value,const TCHAR* Detail){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[Label(Title)];
+  V->AddSlot().AutoHeight().Padding(0,11,0,8)[Value];
+  V->AddSlot().AutoHeight()[Text(Detail,12,false,Muted())];
+  return Panel(V);
+ }
+ FString ReadInstalledVersion(){
+  FString V,R=InstalledRoot();if(!R.IsEmpty())FFileHelper::LoadFileToString(V,*(R/TEXT("CoyoteVersion.txt")));
+  V.TrimStartAndEndInline();return V.IsEmpty()?TEXT("Unknown"):V;
+ }
+ TSharedRef<SWidget> DashboardPage(const FString& Version){
+  auto HeroCopy=SNew(SVerticalBox);
+  HeroCopy->AddSlot().AutoHeight().Padding(0,0,0,14)[Label(TEXT("THE CINEMATIC EDITION"))];
+  HeroCopy->AddSlot().AutoHeight()[Heading(TEXT("ONE LAUNCHER."),35)];
+  HeroCopy->AddSlot().AutoHeight()[Text(TEXT("MORE WORLDS."),35,true,FLinearColor(.82f,.66f,1.f,1.f))];
+  HeroCopy->AddSlot().AutoHeight().Padding(0,15,0,20)[Text(TEXT("One place for games, engines and secure updates."),14,false,FLinearColor(.82f,.75f,.90f,1.f))];
+  HeroCopy->AddSlot().AutoHeight()[Action(TEXT("OPEN LIBRARY"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
+  auto Hero=SNew(SOverlay);
+  Hero->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0,0,2,0)
+   [SNew(SBox).WidthOverride(222).HeightOverride(222)[SNew(SCoyoteMark)]];
+  Hero->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center)[HeroCopy];
+  auto Home=SNew(SVerticalBox);
+  Home->AddSlot().AutoHeight()[PageHeader(TEXT("DASHBOARD"),TEXT("Your gaming universe, one powerful launcher."))];
+  auto Top=SNew(SHorizontalBox);
+  Top->AddSlot().FillWidth(2.0f).Padding(0,0,12,0)
+   [SNew(SBox).HeightOverride(289)[SNew(SBorder).BorderImage(&HeroBrush).Padding(FMargin(25))[Hero]]];
+  auto Sys=SNew(SVerticalBox);
+  Sys->AddSlot().AutoHeight()[Label(TEXT("SYSTEM STATUS"))];
+  Sys->AddSlot().AutoHeight().Padding(0,17,0,10)[Heading(TEXT("READY TO CONFIGURE"),19)];
+  Sys->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Connect trusted local executables."),13,false,Muted())];
+  Sys->AddSlot().AutoHeight().Padding(0,0,0,6)[Label(TEXT("FREE SYSTEM RAM"))];
+  Sys->AddSlot().AutoHeight()
+   [SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.1f GB"),double(M.AvailablePhysical)/1073741824.0));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",24)).ColorAndOpacity(Ink())];
+  Sys->AddSlot().AutoHeight().Padding(0,18)[Text(TEXT("Game compatibility not verified"),12,true,FLinearColor(.9f,.7f,.5f,1.f))];
+  Top->AddSlot().FillWidth(1)[SNew(SBox).HeightOverride(289)[Panel(Sys)]];
+  Home->AddSlot().AutoHeight()[Top];
+  Home->AddSlot().AutoHeight().Padding(0,27,0,13)[Heading(TEXT("YOUR COMMAND CENTER"),20)];
+  auto Row=SNew(SHorizontalBox);
+  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("INSTALLED VERSION"),Text(Version,26,true),TEXT("Read from installed update marker"))];
+  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("ENGINE INTEGRATIONS"),Heading(TEXT("3 AVAILABLE"),24),TEXT("Victory / Xenia / RPCS3"))];
+  Row->AddSlot().FillWidth(1)[Metric(TEXT("UPDATE SYSTEM"),Ghost(TEXT("UPDATE CENTER"),FOnClicked::CreateLambda([this](){SetPage(5);return FReply::Handled();})),TEXT("Signed ZIP verification required"))];
+  Home->AddSlot().AutoHeight()[Row];
+  Home->AddSlot().AutoHeight().Padding(0,18)[Ghost(TEXT("CHECK CLOUD STATUS"),FOnClicked::CreateRaw(this,&FCoyoteX::Cloud))];
+  return Home;
+ }
+ TSharedRef<SWidget> LibraryPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("GAME LIBRARY"),TEXT("Trusted local games and safe file inspection."))];
+  auto Inputs=SNew(SVerticalBox);
+  Inputs->AddSlot().AutoHeight().Padding(0,0,0,9)[Label(TEXT("GAME EXECUTABLE OR DIRECTORY"))];
+  Inputs->AddSlot().AutoHeight()[SAssignNew(GamePath,SEditableTextBox).HintText(FText::FromString(TEXT("Select a game EXE, or enter a directory to scan")))];
+  auto Buttons=SNew(SHorizontalBox);
+  Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Action(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
+  Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD GAME"),FOnClicked::CreateRaw(this,&FCoyoteX::Browse))];
+  Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("SCAN FOLDER"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
+  Inputs->AddSlot().AutoHeight()[Buttons];
+  V->AddSlot().AutoHeight()[Panel(Inputs)];
+  V->AddSlot().AutoHeight().Padding(0,19,0,7)[Label(TEXT("SAVED TITLES"))];
+  V->AddSlot().AutoHeight()[SAssignNew(LibraryBox,SComboBox<TSharedPtr<FString>>).OptionsSource(&Library)
+   .OnGenerateWidget_Lambda([](TSharedPtr<FString> It){return SNew(STextBlock).Text(FText::FromString(It.IsValid()?FPaths::GetBaseFilename(*It):TEXT("Unknown")));})
+   .OnSelectionChanged_Lambda([this](TSharedPtr<FString> It,ESelectInfo::Type){if(It.IsValid())GamePath->SetText(FText::FromString(*It));})
+   [Text(TEXT("Choose a saved game"),15)]];
+  auto Tests=SNew(SHorizontalBox);
+  Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("CHECK IMPORTS"),FOnClicked::CreateLambda([this](){return Run(false,false);}))];
+  Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("RUN 60-SECOND TEST"),FOnClicked::CreateLambda([this](){return Run(false,true);}))];
+  V->AddSlot().AutoHeight()[Tests];
+  V->AddSlot().AutoHeight().Padding(0,24,0,11)[Heading(TEXT("YOUR COLLECTION"),20)];
+  V->AddSlot().AutoHeight()[SAssignNew(GameCards,SVerticalBox)];RefreshCards();
+  if(Library.IsEmpty())V->AddSlot().AutoHeight()[Panel(Text(TEXT("No local games added yet. Select a trusted executable above."),14,false,Muted()))];
+  return V;
+ }
+ TSharedRef<SWidget> EnginesPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("ENGINE CENTER"),TEXT("Connect existing runtimes. Integration does not establish game compatibility."))];
+  auto Row=SNew(SHorizontalBox);
+  auto Victory=SNew(SVerticalBox);
+  Victory->AddSlot().AutoHeight()[Label(TEXT("XBOX RESEARCH RUNTIME"))];
+  Victory->AddSlot().AutoHeight().Padding(0,9,0,13)[Heading(TEXT("VICTORY"),25)];
+  Victory->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Local console compatibility research runtime."),13,false,Muted())];
+  Victory->AddSlot().AutoHeight()[SAssignNew(EnginePath,SEditableTextBox).Text(FText::FromString(Base()/TEXT("EngineSource/target/release/victory.exe")))];
+  Victory->AddSlot().AutoHeight().Padding(0,10)[Ghost(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(EnginePath);}))];
+  Victory->AddSlot().AutoHeight()[Action(TEXT("SYNTHETIC FIRST BOOT"),FOnClicked::CreateLambda([this](){return Run(true,true);}))];
+  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Panel(Victory)];
+  auto Xenia=SNew(SVerticalBox);
+  Xenia->AddSlot().AutoHeight()[Label(TEXT("XBOX 360 EMULATOR"))];
+  Xenia->AddSlot().AutoHeight().Padding(0,9,0,13)[Heading(TEXT("XENIA"),25)];
+  Xenia->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Connect your local Xenia installation."),13,false,Muted())];
+  Xenia->AddSlot().AutoHeight()[SAssignNew(XeniaPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local Xenia EXE")))];
+  Xenia->AddSlot().AutoHeight().Padding(0,10)[Ghost(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(XeniaPath);}))];
+  Xenia->AddSlot().AutoHeight()[Action(TEXT("OPEN XENIA"),FOnClicked::CreateLambda([this](){return OpenEngine(XeniaPath);}))];
+  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Panel(Xenia)];
+  auto RPCS=SNew(SVerticalBox);
+  RPCS->AddSlot().AutoHeight()[Label(TEXT("PLAYSTATION 3 EMULATOR"))];
+  RPCS->AddSlot().AutoHeight().Padding(0,9,0,13)[Heading(TEXT("RPCS3"),25)];
+  RPCS->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Connect your local RPCS3 installation."),13,false,Muted())];
+  RPCS->AddSlot().AutoHeight()[SAssignNew(RpcsPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local RPCS3 EXE")))];
+  RPCS->AddSlot().AutoHeight().Padding(0,10)[Ghost(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(RpcsPath);}))];
+  RPCS->AddSlot().AutoHeight()[Action(TEXT("OPEN RPCS3"),FOnClicked::CreateLambda([this](){return OpenEngine(RpcsPath);}))];
+  Row->AddSlot().FillWidth(1)[Panel(RPCS)];
+  V->AddSlot().AutoHeight()[Row];
+  V->AddSlot().AutoHeight().Padding(0,19)[Panel(Text(TEXT("Game tests are run from Library and require actual executable files. No compatibility is claimed without verification."),14,false,Muted()))];
+  return V;
+ }
+ TSharedRef<SWidget> PerformancePage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("PERFORMANCE"),TEXT("Accurate launcher telemetry. No invented game FPS or GPU readings."))];
+  auto Row=SNew(SHorizontalBox);
+  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("LAUNCHER FPS"),
+   SNew(STextBlock).Text_Lambda([](){return FText::FromString(FString::Printf(TEXT("%.0f FPS"),1.0/FMath::Max(FApp::GetDeltaTime(),.0001)));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",27)).ColorAndOpacity(Ink()),TEXT("Measured launcher rendering only"))];
+  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("AVAILABLE RAM"),
+   SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.2f GB"),double(M.AvailablePhysical)/1073741824.0));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",27)).ColorAndOpacity(Ink()),TEXT("Actual available physical memory"))];
+  Row->AddSlot().FillWidth(1)[Metric(TEXT("GAME FPS / GPU"),Heading(TEXT("NOT CONNECTED"),18),TEXT("Not a game benchmark"))];
+  V->AddSlot().AutoHeight()[Row];
+  auto Body=SNew(SVerticalBox);
+  Body->AddSlot().AutoHeight()[Heading(TEXT("LIVE SYSTEM MONITOR"),20)];
+  Body->AddSlot().AutoHeight().Padding(0,13)[Text(TEXT("Real-time launcher frame rate and available memory are displayed above."),14,false,Muted())];
+  Body->AddSlot().AutoHeight().Padding(0,12)[Text(TEXT("GPU usage, VRAM and game FPS require a separate verified telemetry provider. No synthetic values are displayed."),14,false,Muted())];
+  V->AddSlot().AutoHeight().Padding(0,18)[SNew(SBox).HeightOverride(190)[Panel(Body)]];
+  return V;
+ }
+ TSharedRef<SWidget> DownloadsPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("DOWNLOADS"),TEXT("Official emulator sources, no simulated download queue."))];
+  auto X=SNew(SHorizontalBox);
+  auto XS=SNew(SVerticalBox);
+  XS->AddSlot().AutoHeight()[Heading(TEXT("XENIA"),24)];
+  XS->AddSlot().AutoHeight().Padding(0,9)[Text(TEXT("Official Xbox 360 emulator downloads."),14,false,Muted())];
+  X->AddSlot().FillWidth(1)[XS];
+  X->AddSlot().AutoWidth().VAlign(VAlign_Center)[Action(TEXT("OFFICIAL WEBSITE"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://xenia.jp/download/"));}))];
+  V->AddSlot().AutoHeight()[Panel(X)];
+  auto R=SNew(SHorizontalBox);
+  auto RS=SNew(SVerticalBox);
+  RS->AddSlot().AutoHeight()[Heading(TEXT("RPCS3"),24)];
+  RS->AddSlot().AutoHeight().Padding(0,9)[Text(TEXT("Official PlayStation 3 emulator downloads."),14,false,Muted())];
+  R->AddSlot().FillWidth(1)[RS];
+  R->AddSlot().AutoWidth().VAlign(VAlign_Center)[Action(TEXT("OFFICIAL WEBSITE"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://rpcs3.net/download"));}))];
+  V->AddSlot().AutoHeight().Padding(0,12)[Panel(R)];
+  V->AddSlot().AutoHeight().Padding(0,16)[Ghost(TEXT("CONFIGURE ENGINE PATHS"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
+  return V;
+ }
+ TSharedRef<SWidget> UpdatesPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("UPDATE CENTER"),TEXT("Build, sign, verify and install without bypassing RSA signatures."))];
+  auto Main=SNew(SVerticalBox);
+  Main->AddSlot().AutoHeight()[Label(TEXT("SECURE UPDATE ENGINE"))];
+  Main->AddSlot().AutoHeight().Padding(0,11,0,9)[Heading(TEXT("SIGNED LOCAL UPDATES"),25)];
+  Main->AddSlot().AutoHeight().Padding(0,2,0,14)[Text(TEXT("SOURCE  >  BUILD  >  PACKAGE  >  SIGN  >  VERIFY  >  INSTALL"),14,true,Purple())];
+  Main->AddSlot().AutoHeight().Padding(0,0,0,14)[Text(TEXT("Private signing material stays on your computer. Use the existing verified helper."),13,false,Muted())];
+  Main->AddSlot().AutoHeight()[Action(TEXT("BUILD & INSTALL IN BACKGROUND"),FOnClicked::CreateRaw(this,&FCoyoteX::BuildAndInstall))];
+  V->AddSlot().AutoHeight()[SNew(SBorder).BorderImage(&HeroBrush).Padding(24)[Main]];
+  auto Row=SNew(SHorizontalBox);
+  auto Web=SNew(SVerticalBox);
+  Web->AddSlot().AutoHeight()[Heading(TEXT("GITHUB RELEASES"),19)];
+  Web->AddSlot().AutoHeight().Padding(0,9,0,14)[Text(TEXT("Look for a newer signed release."),13,false,Muted())];
+  Web->AddSlot().AutoHeight().Padding(0,0,0,9)[Ghost(TEXT("CHECK FOR UPDATES"),FOnClicked::CreateRaw(this,&FCoyoteX::CheckOnline))];
+  Web->AddSlot().AutoHeight()[Ghost(TEXT("DOWNLOAD & INSTALL"),FOnClicked::CreateRaw(this,&FCoyoteX::DownloadOnline))];
+  Row->AddSlot().FillWidth(1).Padding(0,0,12,0)[Panel(Web)];
+  auto Zip=SNew(SVerticalBox);
+  Zip->AddSlot().AutoHeight()[Heading(TEXT("SIGNED ZIP PACKAGE"),19)];
+  Zip->AddSlot().AutoHeight().Padding(0,9,0,12)[Text(TEXT("Browse a local update. Signature checked before file changes."),13,false,Muted())];
+  Zip->AddSlot().AutoHeight().Padding(0,0,0,9)[SAssignNew(UpdatePath,SEditableTextBox).HintText(FText::FromString(TEXT("Local signed ZIP path")))];
+  Zip->AddSlot().AutoHeight().Padding(0,0,0,9)[Ghost(TEXT("BROWSE ZIP"),FOnClicked::CreateRaw(this,&FCoyoteX::BrowseUpdate))];
+  Zip->AddSlot().AutoHeight()[Action(TEXT("INSTALL SIGNED UPDATE"),FOnClicked::CreateRaw(this,&FCoyoteX::InstallUpdate))];
+  Row->AddSlot().FillWidth(1)[Panel(Zip)];
+  V->AddSlot().AutoHeight().Padding(0,13)[Row];
+  return V;
+ }
+ TSharedRef<SWidget> SettingsPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("SETTINGS"),TEXT("Appearance, Windows shortcut and safe launcher controls."))];
+  auto A=SNew(SVerticalBox);
+  A->AddSlot().AutoHeight()[Heading(TEXT("APPEARANCE"),21)];
+  A->AddSlot().AutoHeight().Padding(0,9,0,14)[Text(TEXT("Original Coyote X neon-purple Cinematic interface."),14,false,Muted())];
+  A->AddSlot().AutoHeight()[Ghost(TEXT("FULLSCREEN / WINDOWED"),FOnClicked::CreateRaw(this,&FCoyoteX::Full))];
+  V->AddSlot().AutoHeight()[Panel(A)];
+  auto B=SNew(SVerticalBox);
+  B->AddSlot().AutoHeight()[Heading(TEXT("DESKTOP SHORTCUT"),21)];
+  B->AddSlot().AutoHeight().Padding(0,9,0,14)[Text(TEXT("Create a Windows shortcut to the current packaged launcher."),14,false,Muted())];
+  B->AddSlot().AutoHeight()[Action(TEXT("CREATE SHORTCUT"),FOnClicked::CreateRaw(this,&FCoyoteX::Shortcut))];
+  V->AddSlot().AutoHeight().Padding(0,13)[Panel(B)];
+  return V;
+ }
+ TSharedRef<SWidget> BuildDashboard(){
+  CinematicButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.43f,.20f,.74f,1.f),10.f))
+   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.60f,.33f,.94f,1.f),10.f))
+   .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.29f,.14f,.52f,1.f),10.f));
+  QuietButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.13f,.09f,.21f,1.f),10.f))
+   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.25f,.16f,.39f,1.f),10.f))
+   .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.11f,.29f,1.f),10.f));
+  NavButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(0,0,0,0),10.f))
+   .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.20f,.11f,.33f,.35f),10.f))
+   .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.09f,.29f,.5f),10.f));
+  const FString Version=ReadInstalledVersion();
+  const TCHAR* Tabs[]={TEXT("DASHBOARD"),TEXT("LIBRARY"),TEXT("ENGINES"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS")};
+  auto Nav=SNew(SVerticalBox);
+  Nav->AddSlot().AutoHeight().Padding(0,0,0,35)[Brand()];
+  Nav->AddSlot().AutoHeight().Padding(5,0,0,10)[Label(TEXT("WORKSPACE"))];
+  for(int32 I=0;I<UE_ARRAY_COUNT(Tabs);++I)Nav->AddSlot().AutoHeight().Padding(0,4)[NavItem(Tabs[I],I)];
+  Nav->AddSlot().FillHeight(1)[SNew(SSpacer)];
+  Nav->AddSlot().AutoHeight().Padding(5,0,0,8)[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(FLinearColor(.45f,.9f,.73f,1.f))];
+  Nav->AddSlot().AutoHeight().Padding(5,0,0,1)[Text(TEXT("LOCAL MODE / WINDOWS"),11,false,Muted())];
+  auto Switch=SNew(SWidgetSwitcher);
+  Switch->AddSlot()[DashboardPage(Version)];
+  Switch->AddSlot()[LibraryPage()];
+  Switch->AddSlot()[EnginesPage()];
+  Switch->AddSlot()[PerformancePage()];
+  Switch->AddSlot()[DownloadsPage()];
+  Switch->AddSlot()[UpdatesPage()];
+  Switch->AddSlot()[SettingsPage()];
+  Pages=Switch;
+  auto Bar=SNew(SHorizontalBox);
+  Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Heading(TEXT("COYOTE X"),16)];
+  Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(17,0)[Text(TEXT("/   CINEMATIC LAUNCHER"),12,true,Muted())];
+  Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Text(FString(TEXT("INSTALLED  "))+Version,12,true,Purple())];
+  auto Main=SNew(SVerticalBox);
+  Main->AddSlot().AutoHeight()[SNew(SBorder).BorderImage(&TopBrush).Padding(FMargin(26,18))[Bar]];
+  Main->AddSlot().FillHeight(1).Padding(FMargin(25,20,25,0))
+   [SNew(SScrollBox)+SScrollBox::Slot()[Switch]];
+  Main->AddSlot().AutoHeight().Padding(FMargin(25,8,25,6))
+   [SNew(SProgressBar).Percent_Lambda([this]()->TOptional<float>{return (Busy||OnlineBusy)?TOptional<float>():TOptional<float>(0.f);})];
+  Main->AddSlot().AutoHeight().Padding(FMargin(25,0,25,13))
+   [SAssignNew(Status,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Ready. No game compatibility verified."))).Font(FCoreStyle::GetDefaultFontStyle("Regular",12)).ColorAndOpacity(Muted())];
+  return SAssignNew(Root,SBorder).BorderImage(&BackBrush).Padding(0)
+   [SNew(SHorizontalBox)
+    +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(220)[SNew(SBorder).BorderImage(&SidebarBrush).Padding(FMargin(17,24,13,20))[Nav]]]
+    +SHorizontalBox::Slot().FillWidth(1)[Main]];
+ }
+
 };
 IMPLEMENT_PRIMARY_GAME_MODULE(FCoyoteX,CoyoteX,"CoyoteX");
