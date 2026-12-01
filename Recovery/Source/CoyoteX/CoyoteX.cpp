@@ -198,7 +198,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    Tile->AddSlot().AutoHeight()
     [SNew(SBox).HeightOverride(112)
      [SNew(SBorder).BorderImage(&ShowcaseBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
-      [SNew(SBox).WidthOverride(110).HeightOverride(100)[SNew(SCoyoteMark)]]];
+      [SNew(SBox).WidthOverride(110).HeightOverride(100)[SNew(SCoyoteMark)]]]];
    Tile->AddSlot().AutoHeight().Padding(0,13,0,5)
     [Text(FPaths::GetBaseFilename(P),18,true)];
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
