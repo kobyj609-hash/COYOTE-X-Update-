@@ -165,7 +165,7 @@ class FCoyoteX : public IModuleInterface {
    return FReply::Handled();
   }
   if(XeniaPath.IsValid())XeniaPath->SetText(FText::FromString(Exe));
-  const FString Args=TEXT("\"")+P+TEXT("\"");
+  const FString Args=FString::Printf(TEXT("\"%s\""),*P);
   auto H=FPlatformProcess::CreateProc(*Exe,*Args,true,false,false,nullptr,0,*FPaths::GetPath(Exe),nullptr,nullptr,nullptr);
   if(H.IsValid()){
    FPlatformProcess::CloseProc(H);
