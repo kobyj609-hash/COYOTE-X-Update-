@@ -1,0 +1,72 @@
+#include "CoreMinimal.h"
+#include "Misc/MessageDialog.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Styling/CoreStyle.h"
+#include "Modules/ModuleManager.h"
+#include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
+#include "Widgets/Input/SComboBox.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Containers/Ticker.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#include "Async/Async.h"
+#include "HTTPModule.h"
+#include "Interfaces/IHttpRequest.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Notifications/SProgressBar.h"
+#include "Widgets/SWidget.h"
+#include "Serialization/Archive.h"
+#include "HAL/IConsoleManager.h"
+#include "Interfaces/IHttpResponse.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
+
+class FCoyoteX : public IModuleInterface {
+ TSharedPtr<SEditableTextBox> EnginePath, GamePath;
+ TSharedPtr<STextBlock> Status;
+ TSharedPtr<SEditableTextBox> UpdatePath;
+ FReply InstallUpdate(){
+ if(Busy)return FReply::Handled();
+ FString P=UpdatePath->GetText().ToString(); P.TrimStartAndEndInline(); P=FPaths::ConvertRelativePathToFull(P);
+ FString R=FPaths::ConvertRelativePathToFull(Base()/TEXT("..")); FPaths::CollapseRelativeDirectories(R);
+ FString Helper=R/TEXT("LocalUpdater.ps1");
+ if(GIsEditor||!FPaths::FileExists(R/TEXT("CoyoteX.exe"))||!FPaths::FileExists(Helper)||!FPaths::FileExists(P)||P.Contains(TEXT("\""))||R.Contains(TEXT("\""))){Say(TEXT("Use packaged app and enter a valid signed update ZIP path."));return FReply::Handled();}
+ if(FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(TEXT("Close launcher and install signed update?")))!=EAppReturnType::Yes)return FReply::Handled();
+FString Temp = FPaths::CreateTempFilename(FPlatformProcess::UserTempDir(), TEXT("CoyoteUpdater"), TEXT(".ps1")); 
+ if(IFileManager::Get().Copy(*Temp,*Helper)!=COPY_OK){Say(TEXT("Cannot stage updater."));return FReply::Handled();}
+ FString Args=FString::Printf(TEXT("-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%s\" -Package \"%s\" -Root \"%s\" -LauncherPid %u"),*Temp,*P,*R,FPlatformProcess::GetCurrentProcessId());
+auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"), *Args, true, true, true, nullptr, 0, FPlatformProcess::UserTempDir(), nullptr, nullptr, nullptr);
+ if(!H.IsValid()){Say(TEXT("Cannot start updater."));return FReply::Handled();} FPlatformProcess::CloseProc(H); FPlatformMisc::RequestExit(false);return FReply::Handled();}
+
+ TSharedPtr<SBorder> Root;
+ TArray<TSharedPtr<FString>> Library;
+ TSharedPtr<SComboBox<TSharedPtr<FString>>> LibraryBox;
+ void Remember(const FString& P){for(auto& Item:Library) if(*Item==P)return; Library.Add(MakeShared<FString>(P)); TArray<FString> Rows; for(auto& Item:Library) Rows.Add(*Item); FFileHelper::SaveStringArrayToFile(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); if(LibraryBox) LibraryBox->RefreshOptions();}
+ void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if(FPaths::FileExists(P)) Library.Add(MakeShared<FString>(P));}
+ FTSTicker::FDelegateHandle Tick;
+ bool Busy=false;
+ TSharedPtr<STextBlock> Phase;
+
+ FReply Scan(){if(Busy)return FReply::Handled(); FString Dir=GamePath->GetText().ToString(); if(!FPaths::DirectoryExists(Dir)) Dir=TEXT("D:/Games"); if(!FPaths::DirectoryExists(Dir)){Say(TEXT("Enter a game folder in the title field."));return FReply::Handled();} SetBusy(true); Say(TEXT("Scanning file headers - no execution...")); Async(EAsyncExecution::ThreadPool,[this,Dir](){TArray<FString> Files; IFileManager::Get().FindFilesRecursive(Files,*Dir,TEXT("*"),true,false); TArray<FString> Rows; int32 PE=0, DLL=0, Manifests=0; for(const FString& P:Files){FString Name=FPaths::GetCleanFilename(P); if(Name.Equals(TEXT("appxmanifest.xml"),ESearchCase::IgnoreCase)||Name.Equals(TEXT("MicrosoftGame.Config"),ESearchCase::IgnoreCase)){++Manifests; Rows.Add(TEXT("MANIFEST: ")+P);} TUniquePtr<FArchive> A(IFileManager::Get().CreateFileReader(*P)); if(!A||A->TotalSize()<64)continue; uint16 M=0; *A<<M; if(M!=0x5a4d)continue; A->Seek(60); uint32 Offset=0; *A<<Offset; if(Offset<64||int64(Offset)+24>A->TotalSize())continue; A->Seek(Offset); uint32 Sig=0; uint16 Machine=0; *A<<Sig; *A<<Machine; if(Sig!=0x4550)continue; A->Seek(int64(Offset)+22); uint16 Flags=0; *A<<Flags; if(Flags&0x2000){++DLL;continue;} ++PE; Rows.Add(FString::Printf(TEXT("PE candidate machine=%04x: %s"),Machine,*P));} FString Summary=FString::Printf(TEXT("Scanned %d files | %d executable PE candidates | %d DLLs | %d manifests. No code executed."),Files.Num(),PE,DLL,Manifests); Rows.Insert(Summary,0); FString Report=FPaths::ProjectSavedDir()/TEXT("CoyoteScan.txt"); FFileHelper::SaveStringArrayToFile(Rows,*Report); AsyncTask(ENamedThreads::GameThread,[this,Summary,Report](){SetBusy(false);Say(Summary+TEXT("\n")+Report);});});return FReply::Handled();}
+ FReply Browse(){FString P=GamePath->GetText().ToString(); P.TrimStartAndEndInline(); if(FPaths::FileExists(P)&&FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase)){Remember(P);Say(TEXT("Saved to library."));}else Say(TEXT("Paste the full path to a trusted Xbox EXE first."));return FReply::Handled();}
+ void SetBusy(bool B){Busy=B; if(Phase) Phase->SetText(FText::FromString(B?TEXT("ENGINE SESSION ACTIVE"):TEXT("READY"))); if(auto* V=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))) V->Set(B?15.f:60.f,ECVF_SetByCode);}
+
+ FString Base() const {return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());}
+ void Say(const FString& S){if(Status) Status->SetText(FText::FromString(S));}
+ FReply Full(){if(GEngine && GEngine->GetGameUserSettings()){auto* U=GEngine->GetGameUserSettings(); U->SetFullscreenMode(U->GetFullscreenMode()==EWindowMode::WindowedFullscreen?EWindowMode::Windowed:EWindowMode::WindowedFullscreen); U->ApplySettings(false);}return FReply::Handled();}
+ FReply Cloud(){auto R=FHttpModule::Get().CreateRequest(); R->SetURL(TEXT("https://zxrokgzdgydeimmouiwn.supabase.co/functions/v1/update-manifest")); R->SetVerb(TEXT("GET")); R->OnProcessRequestComplete().BindLambda([this](FHttpRequestPtr,FHttpResponsePtr P,bool Ok){Say(Ok&&P.IsValid()&&P->GetResponseCode()==200?TEXT("Cloud reachable. Updates not installed by this build."):TEXT("Cloud unavailable."));});R->ProcessRequest();return FReply::Handled();}
+ FReply Run(bool Probe,bool Execute){if(Busy)return FReply::Handled(); FString E=EnginePath->GetText().ToString(), G=Probe?Base()/TEXT("Probe/CoyoteProbe.exe"):GamePath->GetText().ToString(); FPaths::NormalizeFilename(E);FPaths::NormalizeFilename(G); if(!FPaths::FileExists(E)||!FPaths::FileExists(G)||E.Contains(TEXT("\""))||G.Contains(TEXT("\""))){Say(TEXT("Select valid engine and title files."));return FReply::Handled();} SetBusy(true);Say(TEXT("Checking Xbox imports...")); FString Report=FPaths::ProjectSavedDir()/TEXT("CoyoteReports")/FDateTime::UtcNow().ToString(); IFileManager::Get().MakeDirectory(*Report,true);
+ Async(EAsyncExecution::ThreadPool,[this,E,G,Report,Probe,Execute](){auto Invoke=[&](bool Exec,FString& Out){void* Read=nullptr;void* Write=nullptr; if(!FPlatformProcess::CreatePipe(Read,Write))return -1; FString Args=TEXT("run --console series-s --unimplemented trap ")+(Exec?FString(TEXT("--execute ")):FString())+TEXT("\"")+G+TEXT("\""); auto H=FPlatformProcess::CreateProc(*E,*Args,false,true,true,nullptr,0,*FPaths::GetPath(E),Write,nullptr,nullptr); int32 Code=-1; if(H.IsValid()){double Start=FPlatformTime::Seconds();while(FPlatformProcess::IsProcRunning(H)&&FPlatformTime::Seconds()-Start<60){{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::Sleep(.05f);}if(FPlatformProcess::IsProcRunning(H)){Out+=TEXT("\nCOYOTE_TIMEOUT\n"); FPlatformProcess::TerminateProc(H,true);FPlatformProcess::WaitForProc(H);}else FPlatformProcess::GetProcReturnCode(H,&Code);{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::CloseProc(H);}FPlatformProcess::ClosePipe(Read,Write);return Code;}; FString Bind,Output; int32 B=Invoke(false,Bind); FFileHelper::SaveStringToFile(Bind,*(Report/TEXT("bind.txt"))); TArray<FString> Lines;Bind.ParseIntoArrayLines(Lines);bool Ready=B==0&&Lines.Contains(TEXT("COYOTE_BIND missing_total=0"))&&Bind.Contains(TEXT("not executing"))&&!Bind.Contains(TEXT("missing dlls"))&&!Bind.Contains(TEXT("COYOTE_TIMEOUT")); FString Result=Ready?TEXT("Bind passed; execution not requested."):TEXT("Bind failed; execution blocked.");if(Ready&&Execute){int32 C=Invoke(true,Output);FFileHelper::SaveStringToFile(Output,*(Report/TEXT("runtime.txt")));bool Pass=C==0&&Output.Contains(TEXT("COYOTE: entry reached"))&&Output.Contains(TEXT("COYOTE: runtime init PASS"))&&Output.Contains(TEXT("COYOTE: CPU PASS"));Result=Probe?(Pass?TEXT("Synthetic first boot PASS"):TEXT("Synthetic first boot NOT VERIFIED")):FString::Printf(TEXT("Session exit %d; inspect logs; compatibility unverified"),C);}AsyncTask(ENamedThreads::GameThread,[this,Result,Report](){SetBusy(false);Say(Result+TEXT("\n")+Report);});});return FReply::Handled();}
+ virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(SAssignNew(Root,SBorder).BorderBackgroundColor(FLinearColor(.025f,.008f,.055f,1.f)).Padding(24)[SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().Padding(0,0,24,0)[SNew(SBox).WidthOverride(220)[SNew(SBorder).BorderBackgroundColor(FLinearColor(.09f,.025f,.16f,1.f)).Padding(20)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("COYOTE X"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",24))]+SVerticalBox::Slot().AutoHeight().Padding(0,20)[SNew(STextBlock).Text(FText::FromString(TEXT("LIBRARY / ENGINE")))]+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Scan game folders"))).OnClicked_Raw(this,&FCoyoteX::Scan)]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SNew(SButton).Text(FText::FromString(TEXT("Cloud status"))).OnClicked_Raw(this,&FCoyoteX::Cloud)]]]]+SHorizontalBox::Slot().FillWidth(1)[SNew(SScrollBox)+SScrollBox::Slot()[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,20)[SNew(STextBlock).Text(FText::FromString(TEXT("COYOTE X  /  EVOLUTION 5.4.1"))).ColorAndOpacity(FLinearColor(.75f,.42f,1.f,1.f))]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Engine executable")))]+SVerticalBox::Slot().AutoHeight()[SAssignNew(EnginePath,SEditableTextBox).Text(FText::FromString(Base()/TEXT("EngineSource/target/release/victory.exe")))]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Trusted Xbox EXE or folder to scan")))]+SVerticalBox::Slot().AutoHeight()[SAssignNew(GamePath,SEditableTextBox)]+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Add trusted title to library"))).OnClicked_Raw(this,&FCoyoteX::Browse)]+SVerticalBox::Slot().AutoHeight().Padding(0,8)[SAssignNew(LibraryBox,SComboBox<TSharedPtr<FString>>).OptionsSource(&Library).OnGenerateWidget_Lambda([](TSharedPtr<FString> Item){return SNew(STextBlock).Text(FText::FromString(*Item));}).OnSelectionChanged_Lambda([this](TSharedPtr<FString> Item,ESelectInfo::Type){if(Item) GamePath->SetText(FText::FromString(*Item));})[SNew(STextBlock).Text(FText::FromString(TEXT("Select saved game")))]]+SVerticalBox::Slot().AutoHeight().Padding(0,12)[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY"))).ColorAndOpacity(FLinearColor(.75f,.42f,1.f,1.f))]+SVerticalBox::Slot().AutoHeight()[SNew(SProgressBar).Percent_Lambda([this]()->TOptional<float>{return Busy?TOptional<float>():TOptional<float>(0.f);})]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(SButton).Text(FText::FromString(TEXT("FIRST BOOT - synthetic probe"))).OnClicked_Lambda([this](){return Run(true,true);})]+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Check title imports only"))).OnClicked_Lambda([this](){return Run(false,false);})]+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Run trusted title - 60 second test"))).OnClicked_Lambda([this](){return Run(false,true);})]+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Fullscreen / Windowed"))).OnClicked_Raw(this,&FCoyoteX::Full)]+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Check cloud connection"))).OnClicked_Raw(this,&FCoyoteX::Cloud)]+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("Local update ZIP path")))]+SVerticalBox::Slot().AutoHeight()[SAssignNew(UpdatePath,SEditableTextBox)]+SVerticalBox::Slot().AutoHeight()[SNew(SButton).Text(FText::FromString(TEXT("Install local update"))).OnClicked_Raw(this,&FCoyoteX::InstallUpdate)]+SVerticalBox::Slot().AutoHeight().Padding(0,20)[SAssignNew(Status,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Ready - no Xbox game verified")))]]]]);return false;}));}
+};
+IMPLEMENT_PRIMARY_GAME_MODULE(FCoyoteX,CoyoteX,"CoyoteX");
