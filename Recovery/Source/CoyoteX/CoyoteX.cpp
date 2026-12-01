@@ -75,7 +75,7 @@ public:
 };
 
 class FCoyoteX : public IModuleInterface {
- TSharedPtr<SEditableTextBox> EnginePath, GamePath, XeniaPath, RpcsPath;
+ TSharedPtr<SEditableTextBox> EnginePath, GamePath, XeniaPath, RpcsPath, KytyPath;
  FString SelectedGameEntry;
  FString PickExe(){ 
 #if PLATFORM_WINDOWS
@@ -99,6 +99,158 @@ class FCoyoteX : public IModuleInterface {
   return FReply::Handled();
  }
 
+
+ FString PickPs5File(){
+#if PLATFORM_WINDOWS
+  WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
+  D.lStructSize=sizeof(D); D.lpstrFilter=L"PS5 files (*.pkg;*.zar;*.bin)\0*.pkg;*.zar;*.bin\0All files (*.*)\0*.*\0\0";
+  D.lpstrFile=Buffer; D.nMaxFile=UE_ARRAY_COUNT(Buffer);
+  D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+  if(::GetOpenFileNameW(&D))return FString(Buffer);
+#endif
+  return FString();
+ }
+ FString KytyPathFile() const {
+  return FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"),TEXT("KytyPath.txt"));
+ }
+ FString DetectKytyExe() const {
+  FString P;
+  if(FFileHelper::LoadFileToString(P,*KytyPathFile())){
+   P.TrimStartAndEndInline();
+   if(FPaths::FileExists(P)&&FPaths::GetCleanFilename(P).Equals(TEXT("kyty_launcher.exe"),ESearchCase::IgnoreCase))return P;
+  }
+  const FString L=FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+  const FString Candidate=FPaths::Combine(L,TEXT("COYOTE X"),TEXT("Emulators"),TEXT("KytyPS5"),TEXT("kyty_launcher.exe"));
+  return FPaths::FileExists(Candidate)?Candidate:FString();
+ }
+ FReply AddPs5Game(){
+  const FString P=PickPs5File();
+  if(P.IsEmpty())return FReply::Handled();
+  const FString Ext=FPaths::GetExtension(P);
+  if(!FPaths::FileExists(P)||!(Ext.Equals(TEXT("pkg"),ESearchCase::IgnoreCase)||
+     Ext.Equals(TEXT("zar"),ESearchCase::IgnoreCase)||
+     FPaths::GetCleanFilename(P).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase))){
+   Say(TEXT("Choose a PS5 .pkg, .zar or eboot.bin file. ISO is not directly supported."));return FReply::Handled();
+  }
+  const FString Entry=TEXT("PS5|")+P;
+  if(GamePath.IsValid())GamePath->SetText(FText::FromString(P));
+  SelectedGameEntry=Entry;
+  Remember(Entry);
+  if(Ext.Equals(TEXT("pkg"),ESearchCase::IgnoreCase))
+   Say(TEXT("PS5 PKG added for read-only diagnostics. KytyPS5 cannot directly launch a PKG."));
+  return FReply::Handled();
+ }
+ FReply DiagnosePs5(const FString& Entry){
+  const FString P=EntryPath(Entry);
+  if(!IsPs5Entry(Entry)||!FPaths::FileExists(P)){Say(TEXT("PS5 game file not found."));return FReply::Handled();}
+  const FString Ext=FPaths::GetExtension(P).ToLower();
+  TArray<FString> Lines;
+  Lines.Add(TEXT("COYOTE X | PS5 read-only file report"));
+  Lines.Add(TEXT("Path: ")+P);
+  Lines.Add(FString::Printf(TEXT("Size: %lld bytes"),static_cast<long long>(IFileManager::Get().FileSize(*P))));
+  FString Result;
+  if(Ext==TEXT("pkg")){
+   uint8 B[4]={0,0,0,0};
+   TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*P));
+   if(Reader.IsValid()&&Reader->TotalSize()>=4)Reader->Serialize(B,4);
+   Lines.Add(FString::Printf(TEXT("PKG header: %02X %02X %02X %02X"),B[0],B[1],B[2],B[3]));
+   Result=TEXT("PKG can be catalogued, but not directly launched by KytyPS5.");
+   if(B[0]!=0x7F||B[1]!=0x43||B[2]!=0x4E||B[3]!=0x54)
+    Result+=TEXT(" Unrecognized common PKG header.");
+  }else if(Ext==TEXT("zar"))Result=TEXT("ZArchive is a possible KytyPS5 game input; not tested.");
+  else if(FPaths::GetCleanFilename(P).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase))
+   Result=TEXT("Found eboot.bin; extracted game folder may be bootable; not tested.");
+  else Result=TEXT("Unsupported input.");
+  Lines.Add(TEXT("Result: ")+Result);
+  Lines.Add(TEXT("KytyPS5: ")+(DetectKytyExe().IsEmpty()?TEXT("not installed"):DetectKytyExe()));
+  Lines.Add(TEXT("No game code executed; no decryption or extraction attempted."));
+  const FString Report=FPaths::ProjectSavedDir()/TEXT("CoyotePs5Report.txt");
+  if(FFileHelper::SaveStringArrayToFile(Lines,*Report))Say(Result+TEXT("\nReport: ")+Report);
+  else Say(Result+TEXT("\nCould not save diagnostics."));
+  return FReply::Handled();
+ }
+ FReply LaunchPs5(const FString& Entry){
+  const FString P=EntryPath(Entry);
+  if(!IsPs5Entry(Entry)||!FPaths::FileExists(P)){Say(TEXT("PS5 game file not found."));return FReply::Handled();}
+  const FString Ext=FPaths::GetExtension(P);
+  if(Ext.Equals(TEXT("pkg"),ESearchCase::IgnoreCase))return DiagnosePs5(Entry);
+  const bool Zar=Ext.Equals(TEXT("zar"),ESearchCase::IgnoreCase);
+  const bool Boot=FPaths::GetCleanFilename(P).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase);
+  if(!Zar&&!Boot){Say(TEXT("KytyPS5 supports extracted eboot.bin folders or .zar files."));return FReply::Handled();}
+  FString Launcher=KytyPath.IsValid()?KytyPath->GetText().ToString():FString();
+  Launcher.TrimStartAndEndInline();
+  if(!FPaths::FileExists(Launcher))Launcher=DetectKytyExe();
+  if(!FPaths::FileExists(Launcher)){Say(TEXT("Install KytyPS5 in Engine Center first."));return FReply::Handled();}
+  const FString Emulator=FPaths::Combine(FPaths::GetPath(Launcher),TEXT("kyty_emulator.exe"));
+  if(!FPaths::FileExists(Emulator)){Say(TEXT("Missing kyty_emulator.exe beside launcher. Check installation."));return FReply::Handled();}
+  const FString G=Boot?FPaths::GetPath(P):P;
+  if(G.Contains(TEXT("\""))){Say(TEXT("Invalid game path."));return FReply::Handled();}
+  const FString Args=FString::Printf(TEXT("--game \"%s\""),*G);
+  auto H=FPlatformProcess::CreateProc(*Emulator,*Args,true,false,false,nullptr,0,*FPaths::GetPath(Emulator),nullptr,nullptr,nullptr);
+  if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("PS5 emulator launch requested; game compatibility is not verified. Check emulator logs."));}
+  else Say(TEXT("KytyPS5 failed to start. Check Vulkan 1.3, GPU driver and emulator files."));
+  return FReply::Handled();
+ }
+ FReply OpenKyty(){
+  FString P=KytyPath.IsValid()?KytyPath->GetText().ToString():FString();
+  P.TrimStartAndEndInline();
+  if(!FPaths::FileExists(P))P=DetectKytyExe();
+  if(!FPaths::FileExists(P)){Say(TEXT("Install KytyPS5 or select kyty_launcher.exe."));return FReply::Handled();}
+  if(!FPaths::GetCleanFilename(P).Equals(TEXT("kyty_launcher.exe"),ESearchCase::IgnoreCase)){
+   Say(TEXT("Choose kyty_launcher.exe from official KytyPS5 release."));return FReply::Handled();
+  }
+  if(KytyPath.IsValid())KytyPath->SetText(FText::FromString(P));
+  return OpenEngine(KytyPath);
+ }
+ FReply InstallKyty(){
+  // User-initiated, pinned upstream download. A SHA-256 mismatch blocks installation.
+  const FString Script=
+    TEXT("$ErrorActionPreference='Stop'\r\n")
+    TEXT("$work=$null\r\n")
+    TEXT("$base=Join-Path $env:LOCALAPPDATA 'COYOTE X'\r\n")
+    TEXT("$target=Join-Path (Join-Path $base 'Emulators') 'KytyPS5'\r\n")
+    TEXT("$log=Join-Path $base 'KytyInstall.log'\r\n")
+    TEXT("try {\r\n")
+    TEXT(" [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12\r\n")
+    TEXT(" $url='https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-11-30-86a5da1/KytyPS5-2026-11-30-86a5da1-Windows-x64.zip'\r\n")
+    TEXT(" $expected='5966e12660199c9d58f7a64de88eb84592f9bc0f869816496655ee1b2f82354b'\r\n")
+    TEXT(" $work=Join-Path $env:TEMP ('coyote_kyty_'+[guid]::NewGuid().ToString('N'))\r\n")
+    TEXT(" New-Item -ItemType Directory -Path $work -Force | Out-Null\r\n")
+    TEXT(" $zip=Join-Path $work 'kyty.zip'\r\n")
+    TEXT(" Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing\r\n")
+    TEXT(" if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected){throw 'SHA256 mismatch: download rejected'}\r\n")
+    TEXT(" $folder=Join-Path $work 'unpacked'\r\n")
+    TEXT(" Expand-Archive -LiteralPath $zip -DestinationPath $folder -Force\r\n")
+    TEXT(" $exe=Get-ChildItem -LiteralPath $folder -Filter 'kyty_launcher.exe' -File -Recurse | Select-Object -First 1\r\n")
+    TEXT(" if(!$exe){throw 'kyty_launcher.exe not found in archive'}\r\n")
+    TEXT(" $source=Split-Path -Parent $exe.FullName\r\n")
+    TEXT(" if(!(Test-Path -LiteralPath (Join-Path $source 'kyty_emulator.exe'))){throw 'kyty_emulator.exe missing'}\r\n")
+    TEXT(" New-Item -ItemType Directory -Path $target -Force | Out-Null\r\n")
+    TEXT(" Copy-Item -Path (Join-Path $source '*') -Destination $target -Recurse -Force\r\n")
+    TEXT(" $installed=Join-Path $target 'kyty_launcher.exe'\r\n")
+    TEXT(" [IO.File]::WriteAllText((Join-Path $base 'KytyPath.txt'),$installed)\r\n")
+    TEXT(" [IO.File]::WriteAllText($log,('SUCCESS: '+$installed))\r\n")
+    TEXT(" Write-Host ('Installed '+$installed)\r\n")
+    TEXT("} catch {\r\n")
+    TEXT(" [IO.File]::WriteAllText($log,('ERROR: '+$_))\r\n")
+    TEXT(" Write-Host ('KytyPS5 installation failed: '+$_)\r\n")
+    TEXT(" exit 1\r\n")
+    TEXT("} finally {\r\n")
+    TEXT(" if($work -and (Test-Path -LiteralPath $work)){Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue}\r\n")
+    TEXT("}\r\n");
+  const FString ScriptPath=FPaths::Combine(FPlatformProcess::UserTempDir(),TEXT("CoyoteKytyInstall.ps1"));
+  if(!FFileHelper::SaveStringToFile(Script,*ScriptPath)){Say(TEXT("Could not stage KytyPS5 installer."));return FReply::Handled();}
+#if PLATFORM_WINDOWS
+  const FString Args=FString::Printf(TEXT("-NoProfile -ExecutionPolicy Bypass -File \"%s\""),*ScriptPath);
+  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,false,false,nullptr,0,*FPlatformProcess::UserTempDir(),nullptr,nullptr,nullptr);
+  if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("Official KytyPS5 download started with SHA-256 verification. Check KytyInstall.log in LOCALAPPDATA/COYOTE X, then OPEN KYTYPS5."));}
+  else Say(TEXT("PowerShell install did not start. Try the official KytyPS5 Releases page."));
+#else
+  Say(TEXT("Automatic KytyPS5 installation is Windows-only."));
+#endif
+  return FReply::Handled();
+ }
+
  FString PickPs3File(){
  #if PLATFORM_WINDOWS
   WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
@@ -111,7 +263,8 @@ class FCoyoteX : public IModuleInterface {
   return FString();
  }
  static bool IsPs3Entry(const FString& Entry){return Entry.StartsWith(TEXT("PS3|"),ESearchCase::CaseSensitive);}
- static FString EntryPath(const FString& Entry){return IsPs3Entry(Entry)?Entry.Mid(4):Entry;}
+ static bool IsPs5Entry(const FString& E){return E.StartsWith(TEXT("PS5|"),ESearchCase::CaseSensitive);}
+ static FString EntryPath(const FString& E){return (IsPs3Entry(E)||IsPs5Entry(E))?E.Mid(4):E;}
  static FString DisplayPs3Name(const FString& Entry){
   const FString P=EntryPath(Entry);
   if(FPaths::GetCleanFilename(P).Equals(TEXT("EBOOT.BIN"),ESearchCase::IgnoreCase)){
