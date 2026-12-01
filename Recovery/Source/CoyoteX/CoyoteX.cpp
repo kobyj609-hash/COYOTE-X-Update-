@@ -850,6 +850,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Ps5Tools->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("PS5 BIG TEST"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("BigTest"));}))];
   Ps5Tools->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OPEN PS5 REPORTS"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Logs"));}))];
   Inputs->AddSlot().AutoHeight()[Ps5Tools];
+  Inputs->AddSlot().AutoHeight().Padding(0,9,0,0)[Ghost(TEXT("PS5 DEBUG BOOT (ZAR / EBOOT)"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Boot"));}))];
   V->AddSlot().AutoHeight()[Panel(Inputs)];
   V->AddSlot().AutoHeight().Padding(0,19,0,7)[Label(TEXT("SAVED TITLES"))];
   V->AddSlot().AutoHeight()[SAssignNew(LibraryBox,SComboBox<TSharedPtr<FString>>).OptionsSource(&Library)
