@@ -42,6 +42,9 @@ try {
  Write-Host ('Running existing signed builder. Log: '+$log) -ForegroundColor Cyan
  & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $builder 2>&1 | Tee-Object -FilePath $log
  if($LASTEXITCODE -ne 0){throw ('Builder failed; see '+$log)}
+ $expectedHash=(Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash
+ $builtHash=(Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
+ if($builtHash -ne $expectedHash){throw 'Builder did not compile the pinned 5.8.6 source. Refusing to accept the package.'}
  if(!(Test-Path -LiteralPath $expectedZip)){throw ('Build ended but signed ZIP is missing: '+$expectedZip)}
  if((Get-Item -LiteralPath $expectedZip).LastWriteTimeUtc -lt $started){throw 'Found an old ZIP instead of a fresh build.'}
  Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -50,6 +53,12 @@ try {
    $paths=@($archive.Entries | ForEach-Object {$_.FullName})
    foreach($entry in @('manifest.json','manifest.sig')){
      if($paths -notcontains $entry){throw ('Incomplete signed ZIP: missing '+$entry)}
+   }
+   $stream=$archive.GetEntry('manifest.json').Open()
+   $reader=New-Object IO.StreamReader($stream)
+   try{$manifest=$reader.ReadToEnd() | ConvertFrom-Json}finally{$reader.Dispose()}
+   if($manifest.product -ne 'COYOTE X' -or $manifest.from -ne '5.8.5' -or $manifest.to -ne '5.8.6'){
+     throw 'Update manifest version or product mismatch. No installation attempted.'
    }
    if(!(@($paths | Where-Object {$_ -match '^payload/.*CoyoteX\.exe}).Count)){throw 'Launcher EXE not found in signed ZIP payload.'}
  }finally{$archive.Dispose()}
