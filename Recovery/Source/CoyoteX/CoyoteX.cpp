@@ -54,6 +54,44 @@ class FCoyoteX : public IModuleInterface {
 
  TSharedPtr<STextBlock> Status;
  TSharedPtr<SEditableTextBox> UpdatePath;
+
+ FString OnlineURL, OnlineName;
+ bool OnlineBusy=false;
+ FString InstalledRoot(){FString R=FPaths::ConvertRelativePathToFull(Base()/TEXT(".."));FPaths::CollapseRelativeDirectories(R);return R;}
+ FReply CheckOnline(){
+ if(Busy||OnlineBusy)return FReply::Handled();
+ OnlineURL.Reset();OnlineName.Reset();OnlineBusy=true;Say(TEXT("Checking GitHub releases..."));
+ auto Q=FHttpModule::Get().CreateRequest();
+ Q->SetURL(TEXT("https://api.github.com/repos/kobyj609-hash/COYOTE-X-Update-/releases/latest"));
+ Q->SetHeader(TEXT("User-Agent"),TEXT("COYOTE-X"));Q->SetHeader(TEXT("Accept"),TEXT("application/vnd.github+json"));Q->SetVerb(TEXT("GET"));
+ Q->OnProcessRequestComplete().BindLambda([this](FHttpRequestPtr,FHttpResponsePtr P,bool Ok){
+ OnlineBusy=false;
+ if(!Ok||!P.IsValid()||P->GetResponseCode()!=200){Say(TEXT("GitHub release check failed."));return;}
+ TSharedPtr<FJsonObject> J;auto Reader=TJsonReaderFactory<>::Create(P->GetContentAsString());
+ if(!FJsonSerializer::Deserialize(Reader,J)||!J.IsValid()){Say(TEXT("Invalid release response."));return;}
+ const TArray<TSharedPtr<FJsonValue>>* Assets=nullptr;
+ if(!J->TryGetArrayField(TEXT("assets"),Assets)){Say(TEXT("No update assets."));return;}
+ FString Local;FFileHelper::LoadFileToString(Local,*(InstalledRoot()/TEXT("CoyoteVersion.txt")));Local.TrimStartAndEndInline();
+ for(const auto& A:*Assets){auto O=A->AsObject();if(!O.IsValid())continue;FString N,U;double Bytes=0;
+ if(!O->TryGetStringField(TEXT("name"),N)||!O->TryGetStringField(TEXT("browser_download_url"),U)||!O->TryGetNumberField(TEXT("size"),Bytes))continue;
+ if(!N.StartsWith(TEXT("COYOTE-X-UPDATE-"))||!N.EndsWith(TEXT(".zip"))||N!=FPaths::GetCleanFilename(N)||Bytes<=0||Bytes>536870912||!U.StartsWith(TEXT("https://github.com/kobyj609-hash/COYOTE-X-Update-/releases/download/")))continue;
+ FString V=N.Mid(16,N.Len()-20);TArray<FString> Parts,Old;V.ParseIntoArray(Parts,TEXT("."));Local.ParseIntoArray(Old,TEXT("."));
+ if(Parts.Num()!=3||Old.Num()!=3)continue;bool Valid=true;for(auto& X:Parts)Valid=Valid&&X.IsNumeric();for(auto& X:Old)Valid=Valid&&X.IsNumeric();if(!Valid)continue;
+ int32 C=0;for(int32 I=0;I<3&&C==0;++I){int32 L=FCString::Atoi(*Parts[I]),R=FCString::Atoi(*Old[I]);C=L>R?1:L<R?-1:0;}if(C<=0)continue;
+ OnlineURL=U;OnlineName=N;Say(TEXT("Update available: ")+N+TEXT(" | Click Download & install."));return;}
+ Say(TEXT("No newer compatible update asset found. Check installed version marker."));});
+ if(!Q->ProcessRequest()){OnlineBusy=false;Say(TEXT("Could not start GitHub request."));}return FReply::Handled();}
+ FReply DownloadOnline(){
+ if(Busy||OnlineBusy||OnlineURL.IsEmpty()){Say(TEXT("Check for updates first."));return FReply::Handled();}
+ OnlineBusy=true;Say(TEXT("Downloading update from GitHub..."));
+ auto Q=FHttpModule::Get().CreateRequest();Q->SetURL(OnlineURL);Q->SetVerb(TEXT("GET"));Q->SetHeader(TEXT("User-Agent"),TEXT("COYOTE-X"));
+ Q->OnProcessRequestComplete().BindLambda([this](FHttpRequestPtr,FHttpResponsePtr P,bool Ok){
+ OnlineBusy=false;
+ if(!Ok||!P.IsValid()||P->GetResponseCode()!=200||P->GetContent().Num()<4||P->GetContent().Num()>536870912){Say(TEXT("Update download failed."));return;}
+ FString D=FPaths::ProjectSavedDir()/TEXT("Updates");IFileManager::Get().MakeDirectory(*D,true);FString Z=D/OnlineName;
+ if(!FFileHelper::SaveArrayToFile(P->GetContent(),*Z)){Say(TEXT("Cannot save update ZIP."));return;}
+ UpdatePath->SetText(FText::FromString(FPaths::ConvertRelativePathToFull(Z)));Say(TEXT("Downloaded. Local updater will verify signature."));InstallUpdate();});
+ if(!Q->ProcessRequest()){OnlineBusy=false;Say(TEXT("Could not start download."));}return FReply::Handled();}
  FReply BrowseUpdate(){
 #if PLATFORM_WINDOWS
  WCHAR Buffer[32768]={};
@@ -68,7 +106,7 @@ class FCoyoteX : public IModuleInterface {
 #endif
  return FReply::Handled();}
  FReply InstallUpdate(){
- if(Busy)return FReply::Handled();
+ if(Busy||OnlineBusy)return FReply::Handled();
  FString P=UpdatePath->GetText().ToString(); P.TrimStartAndEndInline(); P=FPaths::ConvertRelativePathToFull(P);
  FString R=FPaths::ConvertRelativePathToFull(Base()/TEXT("..")); FPaths::CollapseRelativeDirectories(R);
  FString Helper=R/TEXT("LocalUpdater.ps1");
@@ -152,6 +190,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  auto Settings=SNew(SVerticalBox);
  Settings->AddSlot().AutoHeight().Padding(0,0,0,20)[Heading(TEXT("SETTINGS & UPDATES"))];
  Settings->AddSlot().AutoHeight()[Action(TEXT("Fullscreen / Windowed"),FOnClicked::CreateRaw(this,&FCoyoteX::Full))];
+ Settings->AddSlot().AutoHeight().Padding(0,16)[Heading(TEXT("GITHUB UPDATE CENTER"),22)];
+ Settings->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("CHECK FOR UPDATES"),FOnClicked::CreateRaw(this,&FCoyoteX::CheckOnline))];
+ Settings->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("DOWNLOAD & INSTALL"),FOnClicked::CreateRaw(this,&FCoyoteX::DownloadOnline))];
  Settings->AddSlot().AutoHeight().Padding(0,16)[SAssignNew(UpdatePath,SEditableTextBox).HintText(FText::FromString(TEXT("Signed local update ZIP path")))];
  Settings->AddSlot().AutoHeight().Padding(0,8)[Action(TEXT("Browse ZIP..."),FOnClicked::CreateRaw(this,&FCoyoteX::BrowseUpdate))];
  Settings->AddSlot().AutoHeight()[Action(TEXT("Install signed local update"),FOnClicked::CreateRaw(this,&FCoyoteX::InstallUpdate))];
