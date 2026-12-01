@@ -95,7 +95,7 @@ class FCoyoteX : public IModuleInterface {
  }
  FReply SelectGameFile(){
   const FString P=PickGameFile();
-  if(!P.IsEmpty()&&GamePath.IsValid())GamePath->SetText(FText::FromString(P));
+  if(!P.IsEmpty()&&GamePath.IsValid()){GamePath->SetText(FText::FromString(P));SelectedGameEntry=P;}
   return FReply::Handled();
  }
 
@@ -171,8 +171,8 @@ class FCoyoteX : public IModuleInterface {
   FString P=PickExe();
   if(!P.IsEmpty()) {
    Field->SetText(FText::FromString(P));
-   if(Field==XeniaPath) {
-    const FString Settings=XeniaPathFile();
+   if(Field==XeniaPath || Field==RpcsPath) {
+    const FString Settings=(Field==XeniaPath)?XeniaPathFile():Rpcs3PathFile();
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(Settings),true);
     FFileHelper::SaveStringToFile(P,*Settings);
    }
@@ -199,6 +199,7 @@ class FCoyoteX : public IModuleInterface {
   return IsXbox360File(P)||FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase);
  }
  static FString DisplayGameName(const FString& P){
+  if(IsPs3Entry(P))return DisplayPs3Name(P);
   if(FPaths::GetCleanFilename(P).Equals(TEXT("default.xex"),ESearchCase::IgnoreCase)){
    return FPaths::GetCleanFilename(FPaths::GetPath(P));
   }
@@ -381,7 +382,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    Tile->AddSlot().AutoHeight().Padding(0,13,0,5)
     [Text(DisplayGameName(P),18,true)];
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
-    [Text(IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
+    [Text(IsPs3Entry(P)?TEXT("PLAYSTATION 3 / RPCS3"):IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
    Tile->AddSlot().AutoHeight()
     [Action(IsXbox360File(P)?TEXT("PLAY WITH XENIA"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
      if(GamePath.IsValid())GamePath->SetText(FText::FromString(P));
@@ -424,7 +425,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    RefreshCards();
    Say(TEXT("Added to Library: ")+DisplayGameName(P));
   }
- void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if(FPaths::FileExists(P)&&IsAllowedLibraryFile(P)) Library.Add(MakeShared<FString>(P));}
+ void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if((IsPs3Entry(P)?FPaths::FileExists(EntryPath(P)):FPaths::FileExists(P)&&IsAllowedLibraryFile(P))) Library.Add(MakeShared<FString>(P));}
  FTSTicker::FDelegateHandle Tick;
  bool Busy=false;
  TSharedPtr<STextBlock> Phase;
@@ -433,7 +434,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  FReply Browse(){
    if(!GamePath.IsValid()){Say(TEXT("Game field is unavailable."));return FReply::Handled();}
    FString P=GamePath->GetText().ToString();P.TrimStartAndEndInline();
-   if(FPaths::FileExists(P)&&IsAllowedLibraryFile(P))Remember(P);
+   if(FPaths::FileExists(P)&&IsAllowedLibraryFile(P)){SelectedGameEntry=P;Remember(P);}
    else Say(TEXT("Choose a local .iso, .xex or .exe file before ADD GAME."));
    return FReply::Handled();
   }
@@ -654,9 +655,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   RPCS->AddSlot().AutoHeight()[Label(TEXT("PLAYSTATION 3 EMULATOR"))];
   RPCS->AddSlot().AutoHeight().Padding(0,9,0,13)[Heading(TEXT("RPCS3"),25)];
   RPCS->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Connect your local RPCS3 installation."),13,false,Muted())];
-  RPCS->AddSlot().AutoHeight()[SAssignNew(RpcsPath,SEditableTextBox).HintText(FText::FromString(TEXT("Local RPCS3 EXE")))];
+  RPCS->AddSlot().AutoHeight()[SAssignNew(RpcsPath,SEditableTextBox).Text(FText::FromString(DetectRpcs3Exe())).HintText(FText::FromString(TEXT("Local RPCS3 EXE")))];
   RPCS->AddSlot().AutoHeight().Padding(0,10)[Ghost(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(RpcsPath);}))];
-  RPCS->AddSlot().AutoHeight()[Action(TEXT("OPEN RPCS3"),FOnClicked::CreateLambda([this](){return OpenEngine(RpcsPath);}))];
+  RPCS->AddSlot().AutoHeight()[Action(TEXT("OPEN RPCS3"),FOnClicked::CreateLambda([this](){return OpenRpcs3();}))];
   Row->AddSlot().FillWidth(1)[Panel(RPCS)];
   V->AddSlot().AutoHeight()[Row];
   V->AddSlot().AutoHeight().Padding(0,19)[Panel(Text(TEXT("Xbox 360 ISO/XEX games launch with Xenia from Library. Victory EXE testing remains separate. Compatibility is not guaranteed."),14,false,Muted()))];
