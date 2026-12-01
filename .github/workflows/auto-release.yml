@@ -1,0 +1,53 @@
+name: COYOTE X Auto Release
+on:
+  push:
+    paths:
+      - 'release-input/**'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: coyote-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify signed release input
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, base64, pathlib, subprocess, re
+          p=pathlib.Path('release-input')
+          m=json.loads((p/'manifest.json').read_text())
+          r=m['release']
+          raw=base64.b64decode(r['signed'],validate=True)
+          d=json.loads(raw)
+          assert d['product']=='COYOTE X' and d['channel']=='stable'
+          assert m['enabled'] is True
+          assert re.fullmatch(r'[0-9]+\.[0-9]+(?:\.[0-9]+)?',d['to'])
+          name=d['url'].split('/')[-1]
+          assert re.fullmatch(r'[A-Za-z0-9._-]+\.zip',name)
+          assert d['url']==f"https://github.com/kobyj609-hash/COYOTE-X-Update-/releases/download/v{d['to']}/{name}"
+          z=p/name
+          assert hashlib.sha256(z.read_bytes()).hexdigest()==d['sha256']
+          pathlib.Path('/tmp/payload').write_bytes(raw)
+          pathlib.Path('/tmp/signature').write_bytes(base64.b64decode(r['signature'],validate=True))
+          subprocess.run(['openssl','dgst','-sha256','-verify','release-public.pem','-signature','/tmp/signature','/tmp/payload'],check=True)
+          subprocess.run(['unzip','-t',str(z)],check=True)
+          with open(__import__('os').environ['GITHUB_ENV'],'a') as f:
+              f.write(f"TAG=v{d['to']}\nASSET={z}\n")
+          PY
+      - name: Publish verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "$ASSET" --title "COYOTE X $TAG" --notes "Signed COYOTE X update"
+          gh release download "$TAG" --pattern "$(basename "$ASSET")" --dir /tmp/release-check
+          cmp "$ASSET" "/tmp/release-check/$(basename "$ASSET")"
+          cp release-input/manifest.json update-manifest.json
+          git config user.name "coyote-release[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update-manifest.json
+          git commit -m "Activate $TAG"
+          git push
