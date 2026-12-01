@@ -81,6 +81,22 @@ class FCoyoteX : public IModuleInterface {
  WCHAR Buffer[32768]={}; OPENFILENAMEW D={}; D.lStructSize=sizeof(D); D.lpstrFilter=L"Executable (*.exe)\0*.exe\0\0"; D.lpstrFile=Buffer; D.nMaxFile=UE_ARRAY_COUNT(Buffer); D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR; if(::GetOpenFileNameW(&D))return FString(Buffer);
 #endif
  return FString();}
+ FString PickGameFile(){
+ #if PLATFORM_WINDOWS
+  WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
+  D.lStructSize=sizeof(D);
+  D.lpstrFilter=L"Xbox 360 games (*.iso;*.xex)\0*.iso;*.xex\0PC executable (*.exe)\0*.exe\0All files (*.*)\0*.*\0\0";
+  D.lpstrFile=Buffer; D.nMaxFile=UE_ARRAY_COUNT(Buffer);
+  D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+  if(::GetOpenFileNameW(&D))return FString(Buffer);
+ #endif
+  return FString();
+ }
+ FReply SelectGameFile(){
+  const FString P=PickGameFile();
+  if(!P.IsEmpty()&&GamePath.IsValid())GamePath->SetText(FText::FromString(P));
+  return FReply::Handled();
+ }
  FString XeniaPathFile() const {
   return FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")), TEXT("COYOTE X"), TEXT("XeniaPath.txt"));
  }
@@ -121,6 +137,43 @@ class FCoyoteX : public IModuleInterface {
   }
   XeniaPath->SetText(FText::FromString(P));
   return OpenEngine(XeniaPath);
+ }
+ static bool IsXbox360File(const FString& P){
+  const FString Ext=FPaths::GetExtension(P);
+  return Ext.Equals(TEXT("iso"),ESearchCase::IgnoreCase)||Ext.Equals(TEXT("xex"),ESearchCase::IgnoreCase);
+ }
+ static bool IsAllowedLibraryFile(const FString& P){
+  return IsXbox360File(P)||FPaths::GetExtension(P).Equals(TEXT("exe"),ESearchCase::IgnoreCase);
+ }
+ static FString DisplayGameName(const FString& P){
+  if(FPaths::GetCleanFilename(P).Equals(TEXT("default.xex"),ESearchCase::IgnoreCase)){
+   return FPaths::GetCleanFilename(FPaths::GetPath(P));
+  }
+  return FPaths::GetBaseFilename(P);
+ }
+ FReply LaunchXbox360(const FString& Game){
+  FString P=Game;P.TrimStartAndEndInline();
+  if(!FPaths::FileExists(P)||!IsXbox360File(P)){
+   Say(TEXT("Choose a valid Xbox 360 ISO or XEX game file first."));
+   return FReply::Handled();
+  }
+  FString Exe=XeniaPath.IsValid()?XeniaPath->GetText().ToString():FString();
+  Exe.TrimStartAndEndInline();
+  if(!FPaths::FileExists(Exe))Exe=DetectXeniaExe();
+  if(!FPaths::FileExists(Exe)||!FPaths::GetExtension(Exe).Equals(TEXT("exe"),ESearchCase::IgnoreCase)){
+   Say(TEXT("Xenia not found. Open Engine Center, choose xenia_canary.exe, and try again."));
+   return FReply::Handled();
+  }
+  if(XeniaPath.IsValid())XeniaPath->SetText(FText::FromString(Exe));
+  const FString Args=TEXT("\"")+P+TEXT("\"");
+  auto H=FPlatformProcess::CreateProc(*Exe,*Args,true,false,false,nullptr,0,*FPaths::GetPath(Exe),nullptr,nullptr,nullptr);
+  if(H.IsValid()){
+   FPlatformProcess::CloseProc(H);
+   Say(TEXT("Started in Xenia: ")+DisplayGameName(P));
+  }else{
+   Say(TEXT("Unable to start Xenia with game. Verify file path and emulator installation."));
+  }
+  return FReply::Handled();
  }
  FReply OpenSite(const TCHAR* URL){FPlatformProcess::LaunchURL(URL,nullptr,nullptr);return FReply::Handled();}
 
