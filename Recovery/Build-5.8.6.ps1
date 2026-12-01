@@ -51,7 +51,16 @@ try {
    foreach($entry in @('manifest.json','manifest.sig')){
      if($paths -notcontains $entry){throw ('Incomplete signed ZIP: missing '+$entry)}
    }
-   if(!(@($paths | Where-Object {$_ -match '^payload/.+CoyoteX\.exe$'}).Count)){throw 'Launcher EXE not found in signed ZIP payload.'}
+   if(!(@($paths | Where-Object {$_ -match '^payload/.*CoyoteX\.exe}).Count)){throw 'Launcher EXE not found in signed ZIP payload.'}
+ }finally{$archive.Dispose()}
+ Write-Host ('SUCCESS: '+$expectedZip) -ForegroundColor Green
+ Write-Host 'Launcher was NOT installed. Use the signed local updater to install the ZIP.' -ForegroundColor Yellow
+}finally{
+ [IO.File]::WriteAllBytes($builder,$originalBytes)
+ if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Force}
+ Write-Host 'Original Builder script restored.' -ForegroundColor DarkGray
+}
+}).Count)){throw 'Launcher EXE not found in signed ZIP payload.'}
  }finally{$archive.Dispose()}
  Write-Host ('SUCCESS: '+$expectedZip) -ForegroundColor Green
  Write-Host 'Launcher was NOT installed. Use the signed local updater to install the ZIP.' -ForegroundColor Yellow
