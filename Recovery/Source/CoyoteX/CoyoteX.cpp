@@ -146,7 +146,8 @@ class FCoyoteX : public IModuleInterface {
   const FString ActionName(Mode);
   const bool NeedGame=ActionName.Equals(TEXT("Analyze"),ESearchCase::CaseSensitive)||
    ActionName.Equals(TEXT("Extract"),ESearchCase::CaseSensitive)||
-   ActionName.Equals(TEXT("Boot"),ESearchCase::CaseSensitive);
+   ActionName.Equals(TEXT("Boot"),ESearchCase::CaseSensitive)||
+   ActionName.Equals(TEXT("FirstBoot"),ESearchCase::CaseSensitive);
   if(NeedGame&&P.IsEmpty())P=PickPs5File();
   if(NeedGame&&!FPaths::FileExists(P)){Say(TEXT("Select a PS5 .pkg, .zar or eboot.bin file in Library first."));return FReply::Handled();}
   if(P.Contains(TEXT("\""))){Say(TEXT("Invalid path contains a double quote."));return FReply::Handled();}
@@ -235,7 +236,7 @@ class FCoyoteX : public IModuleInterface {
   const FString P=EntryPath(Entry);
   if(!IsPs5Entry(Entry)||!FPaths::FileExists(P)){Say(TEXT("PS5 game file not found."));return FReply::Handled();}
   const FString Ext=FPaths::GetExtension(P);
-  if(Ext.Equals(TEXT("pkg"),ESearchCase::IgnoreCase))return RunPs5Tool(TEXT("Analyze"));
+  if(Ext.Equals(TEXT("pkg"),ESearchCase::IgnoreCase))return RunPs5Tool(TEXT("FirstBoot"));
   const bool Zar=Ext.Equals(TEXT("zar"),ESearchCase::IgnoreCase);
   const bool Boot=FPaths::GetCleanFilename(P).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase);
   if(!Zar&&!Boot){Say(TEXT("KytyPS5 supports extracted eboot.bin folders or .zar files."));return FReply::Handled();}
@@ -600,7 +601,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
     [Text(IsPs5Entry(P)?TEXT("PLAYSTATION 5 / KYTYPS5"):IsPs3Entry(P)?TEXT("PLAYSTATION 3 / RPCS3"):IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
    Tile->AddSlot().AutoHeight()
-    [Action(IsPs5Entry(P)?(FPaths::GetExtension(EntryPath(P)).Equals(TEXT("pkg"),ESearchCase::IgnoreCase)?TEXT("CHECK PS5 PKG"):TEXT("PLAY WITH KYTY")):IsPs3Entry(P)?TEXT("OPEN IN RPCS3"):IsXbox360File(P)?TEXT("PLAY WITH XENIA"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
+    [Action(IsPs5Entry(P)?(FPaths::GetExtension(EntryPath(P)).Equals(TEXT("pkg"),ESearchCase::IgnoreCase)?TEXT("FIRST BOOT PKG"):TEXT("PLAY WITH KYTY")):IsPs3Entry(P)?TEXT("OPEN IN RPCS3"):IsXbox360File(P)?TEXT("PLAY WITH XENIA"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
      SelectedGameEntry=P;
      if(GamePath.IsValid())GamePath->SetText(FText::FromString(EntryPath(P)));
      if(IsPs5Entry(P))return LaunchPs5(P);
@@ -850,6 +851,11 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Ps5Tools->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("PS5 BIG TEST"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("BigTest"));}))];
   Ps5Tools->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OPEN PS5 REPORTS"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Logs"));}))];
   Inputs->AddSlot().AutoHeight()[Ps5Tools];
+  auto RealTestRow=SNew(SHorizontalBox);
+  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("FIRST BOOT PKG"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
+  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Audit"));}))];
+  RealTestRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Text(TEXT("PKG -> KytyPlus PFS -> eboot -> diagnostic boot. Encrypted/unfinished packages stop with errors."),12,false,Muted())];
+  Inputs->AddSlot().AutoHeight()[RealTestRow];
   Inputs->AddSlot().AutoHeight().Padding(0,9,0,0)[Ghost(TEXT("PS5 DEBUG BOOT (ZAR / EBOOT)"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Boot"));}))];
   V->AddSlot().AutoHeight()[Panel(Inputs)];
   V->AddSlot().AutoHeight().Padding(0,19,0,7)[Label(TEXT("SAVED TITLES"))];
@@ -916,6 +922,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("OPEN KYTYPLUS"),FOnClicked::CreateRaw(this,&FCoyoteX::OpenKytyPlus))];
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("BROWSE EXE"),FOnClicked::CreateLambda([this](){return SelectExe(KytyPlusPath);}))];
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("PS5 BIG TEST"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("BigTest"));}))];
+  PlusButtons->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Audit"));}))];
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OFFICIAL KYTYPLUS"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://github.com/Coder787-source/KytyPlus/releases"));}))];
   PS5Plus->AddSlot().AutoHeight()[PlusButtons];
   V->AddSlot().AutoHeight().Padding(0,16,0,0)[Panel(PS5Plus)];
