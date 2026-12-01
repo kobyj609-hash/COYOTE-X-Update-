@@ -267,39 +267,86 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   FString V,R=InstalledRoot();if(!R.IsEmpty())FFileHelper::LoadFileToString(V,*(R/TEXT("CoyoteVersion.txt")));
   V.TrimStartAndEndInline();return V.IsEmpty()?TEXT("Unknown"):V;
  }
+
  TSharedRef<SWidget> DashboardPage(const FString& Version){
-  auto HeroCopy=SNew(SVerticalBox);
-  HeroCopy->AddSlot().AutoHeight().Padding(0,0,0,14)[Label(TEXT("THE CINEMATIC EDITION"))];
-  HeroCopy->AddSlot().AutoHeight()[Heading(TEXT("ONE LAUNCHER."),35)];
-  HeroCopy->AddSlot().AutoHeight()[Text(TEXT("MORE WORLDS."),35,true,FLinearColor(.82f,.66f,1.f,1.f))];
-  HeroCopy->AddSlot().AutoHeight().Padding(0,15,0,20)[Text(TEXT("One place for games, engines and secure updates."),14,false,FLinearColor(.82f,.75f,.90f,1.f))];
-  HeroCopy->AddSlot().AutoHeight()[Action(TEXT("OPEN LIBRARY"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
-  auto Hero=SNew(SOverlay);
-  Hero->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0,0,2,0)
-   [SNew(SBox).WidthOverride(222).HeightOverride(222)[SNew(SCoyoteMark)]];
-  Hero->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center)[HeroCopy];
   auto Home=SNew(SVerticalBox);
-  Home->AddSlot().AutoHeight()[PageHeader(TEXT("DASHBOARD"),TEXT("Your gaming universe, one powerful launcher."))];
-  auto Top=SNew(SHorizontalBox);
-  Top->AddSlot().FillWidth(2.0f).Padding(0,0,12,0)
-   [SNew(SBox).HeightOverride(289)[SNew(SBorder).BorderImage(&HeroBrush).Padding(FMargin(25))[Hero]]];
-  auto Sys=SNew(SVerticalBox);
-  Sys->AddSlot().AutoHeight()[Label(TEXT("SYSTEM STATUS"))];
-  Sys->AddSlot().AutoHeight().Padding(0,17,0,10)[Heading(TEXT("READY TO CONFIGURE"),19)];
-  Sys->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Connect trusted local executables."),13,false,Muted())];
-  Sys->AddSlot().AutoHeight().Padding(0,0,0,6)[Label(TEXT("FREE SYSTEM RAM"))];
-  Sys->AddSlot().AutoHeight()
-   [SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.1f GB"),double(M.AvailablePhysical)/1073741824.0));}).Font(FCoreStyle::GetDefaultFontStyle("Bold",24)).ColorAndOpacity(Ink())];
-  Sys->AddSlot().AutoHeight().Padding(0,18)[Text(TEXT("Game compatibility not verified"),12,true,FLinearColor(.9f,.7f,.5f,1.f))];
-  Top->AddSlot().FillWidth(1)[SNew(SBox).HeightOverride(289)[Panel(Sys)]];
-  Home->AddSlot().AutoHeight()[Top];
-  Home->AddSlot().AutoHeight().Padding(0,27,0,13)[Heading(TEXT("YOUR COMMAND CENTER"),20)];
-  auto Row=SNew(SHorizontalBox);
-  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("INSTALLED VERSION"),Text(Version,26,true),TEXT("Read from installed update marker"))];
-  Row->AddSlot().FillWidth(1).Padding(0,0,10,0)[Metric(TEXT("ENGINE INTEGRATIONS"),Heading(TEXT("3 AVAILABLE"),24),TEXT("Victory / Xenia / RPCS3"))];
-  Row->AddSlot().FillWidth(1)[Metric(TEXT("UPDATE SYSTEM"),Ghost(TEXT("UPDATE CENTER"),FOnClicked::CreateLambda([this](){SetPage(5);return FReply::Handled();})),TEXT("Signed ZIP verification required"))];
-  Home->AddSlot().AutoHeight()[Row];
-  Home->AddSlot().AutoHeight().Padding(0,18)[Ghost(TEXT("CHECK CLOUD STATUS"),FOnClicked::CreateRaw(this,&FCoyoteX::Cloud))];
+  Home->AddSlot().AutoHeight().Padding(0,0,0,7)[Label(TEXT("COYOTE X  /  HOME"))];
+  Home->AddSlot().AutoHeight().Padding(0,0,0,17)[Heading(TEXT("Discover your next session"),31)];
+
+  auto Tabs=SNew(SHorizontalBox);
+  Tabs->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("DISCOVER"),FOnClicked::CreateLambda([this](){SetPage(0);return FReply::Handled();}))];
+  Tabs->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("MY LIBRARY"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
+  Tabs->AddSlot().AutoWidth()[Ghost(TEXT("SYSTEM"),FOnClicked::CreateLambda([this](){SetPage(3);return FReply::Handled();}))];
+  Home->AddSlot().AutoHeight().Padding(0,0,0,19)[Tabs];
+
+  auto HeroCopy=SNew(SVerticalBox);
+  HeroCopy->AddSlot().AutoHeight().Padding(0,0,0,14)[Label(TEXT("FEATURED   /   COYOTE X CINEMATIC"))];
+  HeroCopy->AddSlot().AutoHeight()[Heading(TEXT("YOUR GAMES."),37)];
+  HeroCopy->AddSlot().AutoHeight()[Text(TEXT("YOUR UNIVERSE."),36,true,FLinearColor(.82f,.64f,1.f,1.f))];
+  HeroCopy->AddSlot().AutoHeight().Padding(0,12,0,19)
+   [Text(TEXT("One powerful place for your library, emulators and secure updates."),14,false,FLinearColor(.84f,.79f,.91f,1.f))];
+  auto HeroActions=SNew(SHorizontalBox);
+  HeroActions->AddSlot().AutoWidth().Padding(0,0,10,0)
+   [Action(TEXT("OPEN MY LIBRARY"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
+  HeroActions->AddSlot().AutoWidth()
+   [Ghost(TEXT("ENGINE CENTER"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
+  HeroCopy->AddSlot().AutoHeight()[HeroActions];
+
+  auto HeroDecoration=SNew(SVerticalBox);
+  HeroDecoration->AddSlot().AutoHeight().HAlign(HAlign_Right)
+   [Text(TEXT("X  //  5.8.7"),13,true,FLinearColor(.73f,.62f,.85f,1.f))];
+  HeroDecoration->AddSlot().FillHeight(1).HAlign(HAlign_Right)
+   [SNew(SBox).WidthOverride(265).HeightOverride(234)[SNew(SCoyoteMark)]];
+  HeroDecoration->AddSlot().AutoHeight().HAlign(HAlign_Right)
+   [Text(TEXT("ORIGINAL. LOCAL. CINEMATIC."),10,true,Muted())];
+  auto HeroRow=SNew(SHorizontalBox);
+  HeroRow->AddSlot().FillWidth(1.55f).VAlign(VAlign_Center)[HeroCopy];
+  HeroRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[HeroDecoration];
+  Home->AddSlot().AutoHeight()
+   [SNew(SBox).HeightOverride(312)[SNew(SBorder).BorderImage(&HeroBrush).Padding(FMargin(28))[HeroRow]]];
+
+  auto Headline=SNew(SHorizontalBox);
+  Headline->AddSlot().FillWidth(1)[Heading(TEXT("QUICK ACCESS"),19)];
+  Headline->AddSlot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("REAL ACTIONS  /  NO DEMO BUTTONS"),11,true,Muted())];
+  Home->AddSlot().AutoHeight().Padding(0,24,0,13)[Headline];
+
+  auto Cards=SNew(SHorizontalBox);
+  auto LibraryCard=SNew(SVerticalBox);
+  LibraryCard->AddSlot().AutoHeight()[Label(TEXT("MY COLLECTION"))];
+  LibraryCard->AddSlot().AutoHeight().Padding(0,10,0,3)
+   [SNew(STextBlock).Text_Lambda([this](){return FText::FromString(FString::Printf(TEXT("%d SAVED"),Library.Num()));})
+    .Font(FCoreStyle::GetDefaultFontStyle("Bold",23)).ColorAndOpacity(Ink())];
+  LibraryCard->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Trusted local game executables"),12,false,Muted())];
+  LibraryCard->AddSlot().AutoHeight()[Ghost(TEXT("BROWSE GAMES"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
+  Cards->AddSlot().FillWidth(1).Padding(0,0,11,0)[Panel(LibraryCard)];
+
+  auto EngineCard=SNew(SVerticalBox);
+  EngineCard->AddSlot().AutoHeight()[Label(TEXT("ENGINE CONTROL"))];
+  EngineCard->AddSlot().AutoHeight().Padding(0,10,0,3)[Heading(TEXT("VICTORY + 2"),23)];
+  EngineCard->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Select and configure local runtimes"),12,false,Muted())];
+  EngineCard->AddSlot().AutoHeight()[Ghost(TEXT("MANAGE ENGINES"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
+  Cards->AddSlot().FillWidth(1).Padding(0,0,11,0)[Panel(EngineCard)];
+
+  auto UpdateCard=SNew(SVerticalBox);
+  UpdateCard->AddSlot().AutoHeight()[Label(TEXT("SIGNED UPDATER"))];
+  UpdateCard->AddSlot().AutoHeight().Padding(0,10,0,3)[Text(Version,23,true,Ink())];
+  UpdateCard->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Installed version • RSA verification"),12,false,Muted())];
+  UpdateCard->AddSlot().AutoHeight()[Ghost(TEXT("OPEN UPDATER"),FOnClicked::CreateLambda([this](){SetPage(5);return FReply::Handled();}))];
+  Cards->AddSlot().FillWidth(1)[Panel(UpdateCard)];
+  Home->AddSlot().AutoHeight()[Cards];
+
+  auto StatusRow=SNew(SHorizontalBox);
+  auto SystemLabel=SNew(SVerticalBox);
+  SystemLabel->AddSlot().AutoHeight()[Text(TEXT("●   SYSTEM ONLINE / LOCAL MODE"),12,true,FLinearColor(.43f,.86f,.70f,1.f))];
+  SystemLabel->AddSlot().AutoHeight().Padding(0,7)[Text(TEXT("Live memory information; GPU and in-game FPS are not simulated."),12,false,Muted())];
+  StatusRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[SystemLabel];
+  StatusRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(9,0,14,0)
+   [SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.1f GB free"),double(M.AvailablePhysical)/1073741824.0));})
+    .Font(FCoreStyle::GetDefaultFontStyle("Bold",16)).ColorAndOpacity(Ink())];
+  StatusRow->AddSlot().AutoWidth().VAlign(VAlign_Center)
+   [Ghost(TEXT("VIEW SYSTEM"),FOnClicked::CreateLambda([this](){SetPage(3);return FReply::Handled();}))];
+  Home->AddSlot().AutoHeight().Padding(0,18,0,13)
+   [SNew(SBorder).BorderImage(&EmeraldBrush).Padding(FMargin(17))[StatusRow]];
   return Home;
  }
  TSharedRef<SWidget> LibraryPage(){
