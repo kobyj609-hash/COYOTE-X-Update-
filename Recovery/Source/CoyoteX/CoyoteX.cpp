@@ -215,6 +215,18 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   if(Index%3!=0 && Index>0){
    for(int32 I=Index%3;I<3;++I)Row->AddSlot().FillWidth(1)[SNew(SSpacer)];
   }
+  if(Index==0){
+   auto Empty=SNew(SHorizontalBox);
+   Empty->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,23,0)
+    [SNew(SBox).WidthOverride(98).HeightOverride(98)[SNew(SCoyoteMark)]];
+   auto EmptyCopy=SNew(SVerticalBox);
+   EmptyCopy->AddSlot().AutoHeight()[Heading(TEXT("YOUR COLLECTION STARTS HERE"),21)];
+   EmptyCopy->AddSlot().AutoHeight().Padding(0,8,0,12)
+    [Text(TEXT("Add a trusted local EXE to see it as a game tile. COYOTE X never invents installed titles."),14,false,Muted())];
+   EmptyCopy->AddSlot().AutoHeight()[Ghost(TEXT("CHOOSE AN EXECUTABLE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
+   Empty->AddSlot().FillWidth(1).VAlign(VAlign_Center)[EmptyCopy];
+   GameCards->AddSlot().AutoHeight()[Panel(Empty)];
+  }
  }
 
  TArray<TSharedPtr<FString>> Library;
@@ -411,18 +423,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   V->AddSlot().AutoHeight()[Tests];
   V->AddSlot().AutoHeight().Padding(0,24,0,11)[Heading(TEXT("YOUR COLLECTION"),20)];
   V->AddSlot().AutoHeight()[SAssignNew(GameCards,SVerticalBox)];RefreshCards();
-  if(Library.IsEmpty()){
-   auto Empty=SNew(SHorizontalBox);
-   Empty->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0,0,23,0)
-    [SNew(SBox).WidthOverride(98).HeightOverride(98)[SNew(SCoyoteMark)]];
-   auto EmptyCopy=SNew(SVerticalBox);
-   EmptyCopy->AddSlot().AutoHeight()[Heading(TEXT("YOUR COLLECTION STARTS HERE"),21)];
-   EmptyCopy->AddSlot().AutoHeight().Padding(0,8,0,12)
-    [Text(TEXT("Add a trusted local EXE to see it as a game tile. COYOTE X never invents installed titles."),14,false,Muted())];
-   EmptyCopy->AddSlot().AutoHeight()[Ghost(TEXT("CHOOSE AN EXECUTABLE"),FOnClicked::CreateLambda([this](){return SelectExe(GamePath);}))];
-   Empty->AddSlot().FillWidth(1).VAlign(VAlign_Center)[EmptyCopy];
-   V->AddSlot().AutoHeight()[Panel(Empty)];
-  }
+
   return V;
  }
  TSharedRef<SWidget> EnginesPage(){
