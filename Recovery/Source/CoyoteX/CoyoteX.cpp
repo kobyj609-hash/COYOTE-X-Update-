@@ -76,6 +76,7 @@ public:
 
 class FCoyoteX : public IModuleInterface {
  TSharedPtr<SEditableTextBox> EnginePath, GamePath, XeniaPath, RpcsPath;
+ FString SelectedGameEntry;
  FString PickExe(){ 
 #if PLATFORM_WINDOWS
  WCHAR Buffer[32768]={}; OPENFILENAMEW D={}; D.lStructSize=sizeof(D); D.lpstrFilter=L"Executable (*.exe)\0*.exe\0\0"; D.lpstrFile=Buffer; D.nMaxFile=UE_ARRAY_COUNT(Buffer); D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR; if(::GetOpenFileNameW(&D))return FString(Buffer);
