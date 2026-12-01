@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "product": "COYOTE X",
+  "channel": "stable",
+  "enabled": false,
+  "release": null
+}
