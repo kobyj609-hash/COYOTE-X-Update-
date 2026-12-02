@@ -74,6 +74,26 @@ public:
  }
 };
 
+// Original COYOTE X decorative vector artwork. No game artwork is embedded.
+class SCoyoteNeonArt final : public SLeafWidget {
+public:
+ SLATE_BEGIN_ARGS(SCoyoteNeonArt){} SLATE_END_ARGS()
+ void Construct(const FArguments&){}
+ virtual FVector2D ComputeDesiredSize(float) const override {return FVector2D(610,280);}
+ virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle&,bool) const override {
+  FVector2D Size=G.GetLocalSize();float W=FMath::Max(1.f,float(Size.X)),H=FMath::Max(1.f,float(Size.Y));
+  auto Line=[&](float X,float Y,float X2,float Y2,FLinearColor Color,float Thickness) {
+   TArray<FVector2f> Points;Points.Add(FVector2f(X*W,Y*H));Points.Add(FVector2f(X2*W,Y2*H));
+   FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Points),ESlateDrawEffect::None,Color,true,Thickness);
+  };
+  const FLinearColor V(.68f,.31f,1.f,.29f),C(.13f,.82f,1.f,.21f),Fine(.66f,.43f,.99f,.13f);
+  for(int32 I=0;I<13;++I)Line(.5f,.48f,float(I)/12.f,1.f,I%3?Fine:V,1.f);
+  for(int32 I=0;I<7;++I){float U=float(I)/6.f,Y=.49f+.50f*U*U;Line(0,Y,1,Y,I%2?Fine:C,1.f);}
+  Line(.5f,.48f,.86f,.13f,V,3.f);Line(.5f,.48f,.84f,.14f,C,1.f);
+  Line(.70f,.10f,.95f,.10f,V,2.f);Line(.95f,.10f,.95f,.30f,V,2.f);
+  return Layer+1;
+ }
+};
 class FCoyoteX : public IModuleInterface {
  TSharedPtr<SEditableTextBox> EnginePath, GamePath, XeniaPath, RpcsPath, KytyPath, KytyPlusPath;
  FString SelectedGameEntry;
@@ -797,18 +817,22 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  int32 Page=0;
  TSharedPtr<SWidgetSwitcher> Pages;
 
- static FLinearColor Ink(){return FLinearColor(.97f,.95f,1.f,1.f);}
- static FLinearColor Muted(){return FLinearColor(.67f,.62f,.74f,1.f);}
- static FLinearColor Purple(){return FLinearColor(.67f,.43f,.99f,1.f);}
+ static FLinearColor Ink(){return FLinearColor(.96f,.96f,1.f,1.f);}
+ static FLinearColor Muted(){return FLinearColor(.64f,.66f,.80f,1.f);}
+ static FLinearColor Purple(){return FLinearColor(.72f,.36f,1.f,1.f);}
  FButtonStyle CinematicButton,QuietButton,NavButton;
- FSlateRoundedBoxBrush CardBrush{FLinearColor(.060f,.065f,.083f,1.f),17.f};
- FSlateRoundedBoxBrush HeroBrush{FLinearColor(.124f,.084f,.193f,1.f),22.f};
- FSlateRoundedBoxBrush BackBrush{FLinearColor(.029f,.031f,.041f,1.f),0.f};
- FSlateRoundedBoxBrush SidebarBrush{FLinearColor(.042f,.044f,.055f,1.f),0.f};
- FSlateRoundedBoxBrush TopBrush{FLinearColor(.057f,.061f,.076f,1.f),0.f};
+ FSlateRoundedBoxBrush CardBrush{FLinearColor(.062f,.051f,.119f,1.f),20.f};
+ FSlateRoundedBoxBrush HeroBrush{FLinearColor(.105f,.065f,.211f,1.f),26.f};
+ FSlateRoundedBoxBrush BackBrush{FLinearColor(.024f,.029f,.068f,1.f),0.f};
+ FSlateRoundedBoxBrush SidebarBrush{FLinearColor(.035f,.030f,.080f,1.f),0.f};
+ FSlateRoundedBoxBrush TopBrush{FLinearColor(.052f,.045f,.104f,1.f),0.f};
  FSlateRoundedBoxBrush NavBrush{FLinearColor::White,10.f};
- FSlateRoundedBoxBrush ShowcaseBrush{FLinearColor(.078f,.058f,.13f,1.f),21.f};
- FSlateRoundedBoxBrush EmeraldBrush{FLinearColor(.06f,.15f,.126f,1.f),15.f};
+ FSlateRoundedBoxBrush ShowcaseBrush{FLinearColor(.16f,.075f,.33f,1.f),19.f};
+ FSlateRoundedBoxBrush XboxCoverBrush{FLinearColor(.045f,.18f,.20f,1.f),18.f};
+ FSlateRoundedBoxBrush PS3CoverBrush{FLinearColor(.15f,.07f,.36f,1.f),18.f};
+ FSlateRoundedBoxBrush PS4CoverBrush{FLinearColor(.065f,.14f,.31f,1.f),18.f};
+ FSlateRoundedBoxBrush PS5CoverBrush{FLinearColor(.24f,.08f,.29f,1.f),18.f};
+ FSlateRoundedBoxBrush EmeraldBrush{FLinearColor(.046f,.14f,.17f,1.f),16.f};
  TSharedRef<SWidget> Text(const FString& S,int32 Size=15,bool Bold=false,FLinearColor Color=Ink()){
   return SNew(STextBlock).Text(FText::FromString(S)).Font(FCoreStyle::GetDefaultFontStyle(Bold?TEXT("Bold"):TEXT("Regular"),Size)).ColorAndOpacity(Color).AutoWrapText(true);
  }
@@ -825,16 +849,16 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  TSharedRef<SWidget> Panel(TSharedRef<SWidget> Body){return SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(20))[Body];}
  TSharedRef<SWidget> Brand(){
   auto Wordmark=SNew(SVerticalBox);
-  Wordmark->AddSlot().AutoHeight()[Heading(TEXT("COYOTE X"),23)];
-  Wordmark->AddSlot().AutoHeight().Padding(0,4)[Label(TEXT("C I N E M A T I C"))];
+  Wordmark->AddSlot().AutoHeight()[Heading(TEXT("COYOTE X"),22)];
+  Wordmark->AddSlot().AutoHeight().Padding(0,4)[Text(TEXT("N E O N   E D I T I O N"),10,true,FLinearColor(.24f,.82f,1.f,1.f))];
   return SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth().Padding(0,0,9,0).VAlign(VAlign_Center)
    [SNew(SBox).WidthOverride(63).HeightOverride(63)[SNew(SCoyoteMark)]]
    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Wordmark];
  }
- void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<7){Page=I;Pages->SetActiveWidgetIndex(I);}}
+ void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<9){Page=I;Pages->SetActiveWidgetIndex(I);}}
  TSharedRef<SWidget> NavItem(const TCHAR* Name,int32 I){
   return SNew(SBorder).BorderImage(&NavBrush)
-   .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.20f,.12f,.31f,1.f):FLinearColor(.042f,.044f,.055f,1.f));})
+   .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.25f,.12f,.46f,1.f):FLinearColor(.035f,.030f,.080f,1.f));})
    [SNew(SButton).ButtonStyle(&NavButton).ContentPadding(FMargin(12,10))
     .OnClicked_Lambda([this,I](){SetPage(I);return FReply::Handled();})
     [SNew(SHorizontalBox)
@@ -861,40 +885,45 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
 
  TSharedRef<SWidget> DashboardPage(const FString& Version){
   auto Home=SNew(SVerticalBox);
-  Home->AddSlot().AutoHeight().Padding(0,0,0,7)[Label(TEXT("COYOTE X  /  HOME"))];
-  Home->AddSlot().AutoHeight().Padding(0,0,0,17)[Heading(TEXT("Discover your next session"),31)];
+  Home->AddSlot().AutoHeight().Padding(0,0,0,7)[Label(TEXT("NEON EDITION  /  COMMAND DECK"))];
+  Home->AddSlot().AutoHeight().Padding(0,0,0,17)[Heading(TEXT("Welcome to your universe"),31)];
 
   auto Tabs=SNew(SHorizontalBox);
   Tabs->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("DISCOVER"),FOnClicked::CreateLambda([this](){SetPage(0);return FReply::Handled();}))];
   Tabs->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("MY LIBRARY"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
   Tabs->AddSlot().AutoWidth()[Ghost(TEXT("SYSTEM"),FOnClicked::CreateLambda([this](){SetPage(3);return FReply::Handled();}))];
+  Tabs->AddSlot().AutoWidth().Padding(9,0,0,0)[Ghost(TEXT("GTA 6 LAB"),FOnClicked::CreateLambda([this](){SetPage(7);return FReply::Handled();}))];
   Home->AddSlot().AutoHeight().Padding(0,0,0,19)[Tabs];
 
   auto HeroCopy=SNew(SVerticalBox);
-  HeroCopy->AddSlot().AutoHeight().Padding(0,0,0,14)[Label(TEXT("FEATURED   /   COYOTE X CINEMATIC"))];
-  HeroCopy->AddSlot().AutoHeight()[Heading(TEXT("YOUR GAMES."),37)];
-  HeroCopy->AddSlot().AutoHeight()[Text(TEXT("YOUR UNIVERSE."),36,true,FLinearColor(.82f,.64f,1.f,1.f))];
+  HeroCopy->AddSlot().AutoHeight().Padding(0,0,0,14)[Label(TEXT("FEATURED  /  COYOTE NEON CONTROL"))];
+  HeroCopy->AddSlot().AutoHeight()[Heading(TEXT("ALL GAMES."),38)];
+  HeroCopy->AddSlot().AutoHeight()[Text(TEXT("ONE UNIVERSE."),37,true,FLinearColor(.22f,.83f,1.f,1.f))];
   HeroCopy->AddSlot().AutoHeight().Padding(0,12,0,19)
-   [Text(TEXT("One powerful place for your library, emulators and secure updates."),14,false,FLinearColor(.84f,.79f,.91f,1.f))];
+   [Text(TEXT("Your local games, console backends, diagnostics and experimental GTA 6 PS5 lab — in one original UI."),14,false,FLinearColor(.84f,.81f,.95f,1.f))];
   auto HeroActions=SNew(SHorizontalBox);
   HeroActions->AddSlot().AutoWidth().Padding(0,0,10,0)
    [Action(TEXT("OPEN MY LIBRARY"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
   HeroActions->AddSlot().AutoWidth()
    [Ghost(TEXT("ENGINE CENTER"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
+  HeroActions->AddSlot().AutoWidth().Padding(9,0,0,0)[Ghost(TEXT("GTA 6 LAB"),FOnClicked::CreateLambda([this](){SetPage(7);return FReply::Handled();}))];
   HeroCopy->AddSlot().AutoHeight()[HeroActions];
 
   auto HeroDecoration=SNew(SVerticalBox);
   HeroDecoration->AddSlot().AutoHeight().HAlign(HAlign_Right)
-   [Text(TEXT("X  //  5.8.7"),13,true,FLinearColor(.73f,.62f,.85f,1.f))];
+   [Text(TEXT("NEON  //  7.0"),13,true,FLinearColor(.22f,.83f,1.f,1.f))];
   HeroDecoration->AddSlot().FillHeight(1).HAlign(HAlign_Right)
    [SNew(SBox).WidthOverride(265).HeightOverride(234)[SNew(SCoyoteMark)]];
   HeroDecoration->AddSlot().AutoHeight().HAlign(HAlign_Right)
-   [Text(TEXT("ORIGINAL. LOCAL. CINEMATIC."),10,true,Muted())];
+   [Text(TEXT("ORIGINAL UI  /  LOCAL ENGINES"),10,true,Muted())];
   auto HeroRow=SNew(SHorizontalBox);
   HeroRow->AddSlot().FillWidth(1.55f).VAlign(VAlign_Center)[HeroCopy];
   HeroRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[HeroDecoration];
   Home->AddSlot().AutoHeight()
-   [SNew(SBox).HeightOverride(312)[SNew(SBorder).BorderImage(&HeroBrush).Padding(FMargin(28))[HeroRow]]];
+   [SNew(SBox).HeightOverride(312)[SNew(SBorder).BorderImage(&HeroBrush).Padding(FMargin(28))
+    [SNew(SOverlay)
+      +SOverlay::Slot()[SNew(SCoyoteNeonArt).Visibility(EVisibility::HitTestInvisible)]
+      +SOverlay::Slot()[HeroRow]]]];
 
   auto Headline=SNew(SHorizontalBox);
   Headline->AddSlot().FillWidth(1)[Heading(TEXT("QUICK ACCESS"),19)];
@@ -913,8 +942,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
 
   auto EngineCard=SNew(SVerticalBox);
   EngineCard->AddSlot().AutoHeight()[Label(TEXT("ENGINE CONTROL"))];
-  EngineCard->AddSlot().AutoHeight().Padding(0,10,0,3)[Heading(TEXT("VICTORY + 2"),23)];
-  EngineCard->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Select and configure local runtimes"),12,false,Muted())];
+  EngineCard->AddSlot().AutoHeight().Padding(0,10,0,3)[Heading(TEXT("5 ENGINES"),23)];
+  EngineCard->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("PS3, PS4, PS5 and Xbox 360"),12,false,Muted())];
   EngineCard->AddSlot().AutoHeight()[Ghost(TEXT("MANAGE ENGINES"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
   Cards->AddSlot().FillWidth(1).Padding(0,0,11,0)[Panel(EngineCard)];
 
@@ -924,18 +953,24 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   UpdateCard->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Installed version • RSA verification"),12,false,Muted())];
   UpdateCard->AddSlot().AutoHeight()[Ghost(TEXT("OPEN UPDATER"),FOnClicked::CreateLambda([this](){SetPage(5);return FReply::Handled();}))];
   Cards->AddSlot().FillWidth(1)[Panel(UpdateCard)];
+  auto GTACard=SNew(SVerticalBox);
+  GTACard->AddSlot().AutoHeight()[Label(TEXT("PS5 EXPERIMENT LAB"))];
+  GTACard->AddSlot().AutoHeight().Padding(0,10,0,3)[Heading(TEXT("GTA 6"),23)];
+  GTACard->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Preflight  /  opt-in first boot"),12,false,Muted())];
+  GTACard->AddSlot().AutoHeight()[Ghost(TEXT("OPEN PS5 LAB"),FOnClicked::CreateLambda([this](){SetPage(7);return FReply::Handled();}))];
+  Cards->AddSlot().FillWidth(1).Padding(11,0,0,0)[Panel(GTACard)];
   Home->AddSlot().AutoHeight()[Cards];
 
   auto StatusRow=SNew(SHorizontalBox);
   auto SystemLabel=SNew(SVerticalBox);
-  SystemLabel->AddSlot().AutoHeight()[Text(TEXT("●   SYSTEM ONLINE / LOCAL MODE"),12,true,FLinearColor(.43f,.86f,.70f,1.f))];
-  SystemLabel->AddSlot().AutoHeight().Padding(0,7)[Text(TEXT("Live memory information; GPU and in-game FPS are not simulated."),12,false,Muted())];
+  SystemLabel->AddSlot().AutoHeight()[Text(TEXT("●   SYSTEM ONLINE  /  CMD AUDIT READY"),12,true,FLinearColor(.23f,.85f,1.f,1.f))];
+  SystemLabel->AddSlot().AutoHeight().Padding(0,7)[Text(TEXT("Automatic CMD health checks run when the packaged launcher starts."),12,false,Muted())];
   StatusRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[SystemLabel];
   StatusRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(9,0,14,0)
    [SNew(STextBlock).Text_Lambda([](){auto M=FPlatformMemory::GetStats();return FText::FromString(FString::Printf(TEXT("%.1f GB free"),double(M.AvailablePhysical)/1073741824.0));})
     .Font(FCoreStyle::GetDefaultFontStyle("Bold",16)).ColorAndOpacity(Ink())];
   StatusRow->AddSlot().AutoWidth().VAlign(VAlign_Center)
-   [Ghost(TEXT("VIEW SYSTEM"),FOnClicked::CreateLambda([this](){SetPage(3);return FReply::Handled();}))];
+   [Ghost(TEXT("VIEW DIAGNOSTICS"),FOnClicked::CreateLambda([this](){SetPage(8);return FReply::Handled();}))];
   Home->AddSlot().AutoHeight().Padding(0,18,0,13)
    [SNew(SBorder).BorderImage(&EmeraldBrush).Padding(FMargin(17))[StatusRow]];
   return Home;
