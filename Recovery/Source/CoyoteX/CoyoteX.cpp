@@ -1479,6 +1479,10 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Request->SetHeader(TEXT("Accept"),TEXT("application/json"));
   if(Verb==TEXT("POST")||Verb==TEXT("PATCH")){
    Request->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
+   if(Endpoint.StartsWith(TEXT("/rest/v1/"))){
+    Request->SetHeader(TEXT("Prefer"),Endpoint.Contains(TEXT("on_conflict=user_id"))?
+     TEXT("resolution=merge-duplicates,return=representation"):TEXT("return=representation"));
+   }
    Request->SetContentAsString(Payload);
   }
   Request->SetTimeout(20.f);
@@ -1528,7 +1532,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   if(OwnerPassword.IsValid())OwnerPassword->SetText(FText::GetEmpty());
   if(OwnerLedgerView.IsValid())OwnerLedgerView->SetText(FText::FromString(TEXT("No owner ledger loaded. Login required.")));
  }
- FReply OwnerLogout(){OwnerClear();OwnerNote(TEXT("Signed out locally. Your access token was not saved to disk."));return FReply::Handled();}
+ FReply OwnerLogout(){return AccountLogout();}
  FReply OwnerLogin(){
   if(OwnerVerified){OwnerNote(TEXT("You are already signed in as an authorized owner."));return FReply::Handled();}
   FString Email=OwnerInput(OwnerEmail);
@@ -1556,7 +1560,11 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
     TArray<TSharedPtr<FJsonValue>> Entries;
     const bool Parsed=FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Result),Entries);
     if(OwnerCode!=200||!Parsed||Entries.Num()!=1){OwnerClear();OwnerNote(TEXT("Access denied: authenticated account has NOT been approved as COYOTE X owner. Use Supabase Dashboard > Authentication to verify your UUID."));return;}
+    AccountWipeLocal();
+    AccountAccessToken=Token;AccountUserId=Uid;AccountCurrentEmail=OwnerInput(OwnerEmail);
     OwnerAccessToken=Token;OwnerUserId=Uid;OwnerVerified=true;
+    AccountShowRole();AccountReadProfile(AccountSessionGeneration);
+    AccountMessage(TEXT("OWNER session verified. Website and finance controls unlocked."));
     OwnerNote(TEXT("OWNER VERIFIED via Supabase RLS. Settings and finance controls are now unlocked."));
     OwnerRefresh();
    });
