@@ -969,9 +969,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   auto RealTestRow=SNew(SHorizontalBox);
   RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("FIRST BOOT GTA 6 / PS5"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
   RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
-  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("PREPARE GTA 6 PS5"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("GTA6"));}))];
   RealTestRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Text(TEXT("Choose PKG, install with KytyPlus PFS, find eboot, then confirm diagnostic boot. Errors are logged."),12,false,Muted())];
   Inputs->AddSlot().AutoHeight()[RealTestRow];
+  Inputs->AddSlot().AutoHeight().Padding(0,10,0,0)[Action(TEXT("PREPARE GTA 6 PS5"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("GTA6"));}))];
   Inputs->AddSlot().AutoHeight().Padding(0,9,0,0)[Ghost(TEXT("PS5 DEBUG BOOT (ZAR / EBOOT)"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Boot"));}))];
   V->AddSlot().AutoHeight()[Panel(Inputs)];
   V->AddSlot().AutoHeight().Padding(0,19,0,7)[Label(TEXT("SAVED TITLES"))];
@@ -999,8 +999,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Action(TEXT("INSTALL / REPAIR ALL ENGINES"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Install"));}))];
   HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Ghost(TEXT("FULL CMD DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
   HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Ghost(TEXT("OPEN DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Reports"));}))];
-  HubButtons->AddSlot().AutoWidth().Padding(0,9,0,0)[Action(TEXT("PREPARE GTA 6 PS5"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("GTA6"));}))];
   Hub->AddSlot().AutoHeight()[HubButtons];
+  Hub->AddSlot().AutoHeight().Padding(0,10,0,0)[Action(TEXT("PREPARE GTA 6 PS5"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("GTA6"));}))];
   V->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(Hub)];
   auto Row=SNew(SHorizontalBox);
   auto Victory=SNew(SVerticalBox);
