@@ -164,6 +164,32 @@ class FCoyoteX : public IModuleInterface {
   return FReply::Handled();
  }
 
+
+ // Unified Coyote Engine Hub. Emulators remain independent open-source backends.
+ FReply RunEngineHub(const TCHAR* Mode){
+#if PLATFORM_WINDOWS
+  const FString BaseDir=FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"));
+  const FString Tool=FPaths::Combine(BaseDir,TEXT("EngineHub"),TEXT("EngineHub.ps1"));
+  if(!FPaths::FileExists(Tool)){
+   Say(TEXT("Engine Hub not installed. Run 00-POKRENI-SVE.cmd from COYOTE X Unified update ZIP."));
+   return FReply::Handled();
+  }
+  const FString ActionName(Mode);
+  if(ActionName!=TEXT("Install")&&ActionName!=TEXT("Audit")&&ActionName!=TEXT("Reports")){
+   Say(TEXT("Unrecognized Engine Hub command."));return FReply::Handled();
+  }
+  const FString Args=FString::Printf(TEXT("-NoProfile -ExecutionPolicy Bypass -File \"%s\" -Action \"%s\""),*Tool,Mode);
+  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,false,false,nullptr,0,FPlatformProcess::UserTempDir(),nullptr,nullptr,nullptr);
+  if(H.IsValid()){
+   FPlatformProcess::CloseProc(H);
+   Say(TEXT("COYOTE ENGINE HUB: ")+ActionName+TEXT(" started. Reports: %LOCALAPPDATA%/COYOTE X/Diagnostics. Check its CMD window."));
+  }else Say(TEXT("COYOTE ENGINE HUB could not start PowerShell."));
+#else
+  Say(TEXT("COYOTE ENGINE HUB installer and diagnostic are for Windows."));
+#endif
+  return FReply::Handled();
+ }
+
  FString PickPs5File(){
 #if PLATFORM_WINDOWS
   WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
@@ -602,7 +628,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
     [Text(IsPs5Entry(P)?TEXT("PLAYSTATION 5 / KYTYPS5"):IsPs3Entry(P)?TEXT("PLAYSTATION 3 / RPCS3"):IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
    Tile->AddSlot().AutoHeight()
-    [Action(IsPs5Entry(P)?(FPaths::GetExtension(EntryPath(P)).Equals(TEXT("pkg"),ESearchCase::IgnoreCase)?TEXT("FIRST BOOT PKG"):TEXT("PLAY WITH KYTY")):IsPs3Entry(P)?TEXT("OPEN IN RPCS3"):IsXbox360File(P)?TEXT("PLAY WITH XENIA"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
+    [Action(IsPs5Entry(P)?(FPaths::GetExtension(EntryPath(P)).Equals(TEXT("pkg"),ESearchCase::IgnoreCase)?TEXT("FIRST BOOT PKG"):TEXT("PLAY GAME")):IsPs3Entry(P)?TEXT("PLAY GAME"):IsXbox360File(P)?TEXT("PLAY GAME"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
      SelectedGameEntry=P;
      if(GamePath.IsValid())GamePath->SetText(FText::FromString(EntryPath(P)));
      if(IsPs5Entry(P))return LaunchPs5(P);
@@ -854,7 +880,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Inputs->AddSlot().AutoHeight()[Ps5Tools];
   auto RealTestRow=SNew(SHorizontalBox);
   RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("FIRST BOOT GTA 6 / PS5"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
-  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Audit"));}))];
+  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
   RealTestRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Text(TEXT("Choose PKG, install with KytyPlus PFS, find eboot, then confirm diagnostic boot. Errors are logged."),12,false,Muted())];
   Inputs->AddSlot().AutoHeight()[RealTestRow];
   Inputs->AddSlot().AutoHeight().Padding(0,9,0,0)[Ghost(TEXT("PS5 DEBUG BOOT (ZAR / EBOOT)"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Boot"));}))];
@@ -875,7 +901,17 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  }
  TSharedRef<SWidget> EnginesPage(){
   auto V=SNew(SVerticalBox);
-  V->AddSlot().AutoHeight()[PageHeader(TEXT("ENGINE CENTER"),TEXT("Connect existing runtimes. Integration does not establish game compatibility."))];
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("COYOTE ENGINE HUB"),TEXT("Unified game control. Emulator backends are managed inside COYOTE X, and their identities remain transparent."))];
+  auto Hub=SNew(SVerticalBox);
+  Hub->AddSlot().AutoHeight()[Label(TEXT("ALL-IN-ONE CONTROL"))];
+  Hub->AddSlot().AutoHeight().Padding(0,8,0,8)[Heading(TEXT("COYOTE X GAME ENGINE"),25)];
+  Hub->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Install and manage local Xbox 360, PS3 and experimental PS5 backends automatically. Games launch from Library; independent emulator processes still run underneath."),13,false,Muted())];
+  auto HubButtons=SNew(SHorizontalBox);
+  HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Action(TEXT("INSTALL / REPAIR ALL ENGINES"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Install"));}))];
+  HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Ghost(TEXT("FULL CMD DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
+  HubButtons->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OPEN DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Reports"));}))];
+  Hub->AddSlot().AutoHeight()[HubButtons];
+  V->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(Hub)];
   auto Row=SNew(SHorizontalBox);
   auto Victory=SNew(SVerticalBox);
   Victory->AddSlot().AutoHeight()[Label(TEXT("XBOX RESEARCH RUNTIME"))];
