@@ -1545,7 +1545,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Json->SetStringField(TEXT("password"),Password);
   if(OwnerPassword.IsValid())OwnerPassword->SetText(FText::GetEmpty());
   OwnerNote(TEXT("Checking identity and owner authorization..."));
-  OwnerRequest(TEXT("/auth/v1/token?grant_type=password"),TEXT("POST"),FString(),OwnerJson(Json.ToSharedRef()),
+  OwnerRequest(TEXT("/auth/v1/token?grant_type=password"),TEXT("POST"),FString(),OwnerJson(Json),
   [this](int32 Code,const FString& Body){
    if(Code!=200){OwnerNote(TEXT("Sign-in failed. Check your Supabase credentials and account verification."));return;}
    TSharedPtr<FJsonObject> J;const auto Reader=TJsonReaderFactory<>::Create(Body);
@@ -1652,7 +1652,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   J->SetBoolField(TEXT("release_enabled"),Publish);
   J->SetBoolField(TEXT("affiliate_enabled"),Affiliate);
   OwnerNote(TEXT("Saving verified owner configuration to the cloud..."));
-  OwnerRequest(TEXT("/rest/v1/cx_web_settings?id=eq.1&select=id"),TEXT("PATCH"),OwnerAccessToken,OwnerJson(J.ToSharedRef()),
+  OwnerRequest(TEXT("/rest/v1/cx_web_settings?id=eq.1&select=id"),TEXT("PATCH"),OwnerAccessToken,OwnerJson(J),
    [this](int32 Code,const FString& Body){
     TArray<TSharedPtr<FJsonValue>> Rows;
     if(Code>=200&&Code<300&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Rows)&&Rows.Num()==1)
@@ -1682,7 +1682,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   J->SetStringField(TEXT("occurred_at"),FDateTime::UtcNow().ToIso8601());
   J->SetStringField(TEXT("verification"),TEXT("UNVERIFIED_MANUAL_IMPORT"));
   if(!Reference.IsEmpty())J->SetStringField(TEXT("external_reference"),Reference.Left(120));
-  OwnerRequest(TEXT("/rest/v1/cx_web_ledger?select=id"),TEXT("POST"),OwnerAccessToken,OwnerJson(J.ToSharedRef()),
+  OwnerRequest(TEXT("/rest/v1/cx_web_ledger?select=id"),TEXT("POST"),OwnerAccessToken,OwnerJson(J),
    [this](int32 Code,const FString& Body){
     TArray<TSharedPtr<FJsonValue>> Rows;
     if(Code>=200&&Code<300&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Rows)&&Rows.Num()==1){
@@ -1781,7 +1781,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   const uint64 Gen=AccountSessionGeneration;
   auto Data=MakeShared<FJsonObject>();Data->SetStringField(TEXT("email"),Email);Data->SetStringField(TEXT("password"),Password);
   AccountMessage(TEXT("Signing in securely via COYOTE-X-Cloud..."));
-  OwnerRequest(TEXT("/auth/v1/token?grant_type=password"),TEXT("POST"),FString(),OwnerJson(Data.ToSharedRef()),
+  OwnerRequest(TEXT("/auth/v1/token?grant_type=password"),TEXT("POST"),FString(),OwnerJson(Data),
    [this,Gen,Email](int32 Code,const FString& Body){
     if(Gen!=AccountSessionGeneration)return;
     AccountBusy=false;
@@ -1818,7 +1818,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   const uint64 Gen=AccountSessionGeneration;
   if(AccountPassword.IsValid())AccountPassword->SetText(FText::GetEmpty());
   auto Data=MakeShared<FJsonObject>();Data->SetStringField(TEXT("email"),Email);Data->SetStringField(TEXT("password"),Password);
-  OwnerRequest(TEXT("/auth/v1/signup"),TEXT("POST"),FString(),OwnerJson(Data.ToSharedRef()),
+  OwnerRequest(TEXT("/auth/v1/signup"),TEXT("POST"),FString(),OwnerJson(Data),
    [this,Gen](int32 Code,const FString& Body){
     if(Gen!=AccountSessionGeneration)return;
     AccountBusy=false;
@@ -1840,7 +1840,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Data->SetStringField(TEXT("display_name"),Nick);
   const uint64 Gen=AccountSessionGeneration;
   // Upsert uses the existing strict auth.uid()=user_id insert/update policies.
-  OwnerRequest(TEXT("/rest/v1/coyote_profiles?on_conflict=user_id&select=display_name"),TEXT("POST"),AccountAccessToken,OwnerJson(Data.ToSharedRef()),
+  OwnerRequest(TEXT("/rest/v1/coyote_profiles?on_conflict=user_id&select=display_name"),TEXT("POST"),AccountAccessToken,OwnerJson(Data),
    [this,Gen](int32 Code,const FString& Body){
     if(Gen!=AccountSessionGeneration)return;
     if(Code>=200&&Code<300){
