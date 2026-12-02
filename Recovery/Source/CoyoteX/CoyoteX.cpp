@@ -341,6 +341,68 @@ class FCoyoteX : public IModuleInterface {
   return FReply::Handled();
  }
 
+
+ // PS4 integration: original COYOTE X UI drives separately licensed shadPS4.
+ FString DetectShadExe() const {
+  const FString Root=FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"));
+  FString Saved;
+  if(FFileHelper::LoadFileToString(Saved,*(Root/TEXT("ShadPS4Path.txt")))){
+   Saved.TrimStartAndEndInline();if(FPaths::FileExists(Saved))return Saved;
+  }
+  const FString Dir=Root/TEXT("Emulators")/TEXT("ShadPS4");
+  for(const TCHAR* N : {TEXT("shadPS4.exe"),TEXT("shadps4.exe"),TEXT("shadPS4-sdl.exe")}){
+   const FString P=Dir/N;
+   if(FPaths::FileExists(P))return P;
+  }
+  return FString();
+ }
+ FString PickPs4File(){
+#if PLATFORM_WINDOWS
+  WCHAR B[32768]={};OPENFILENAMEW D={};D.lStructSize=sizeof(D);
+  D.lpstrFilter=L"PS4 ELF / EBOOT (*.elf;*.bin)\0*.elf;*.bin\0All files (*.*)\0*.*\0\0";
+  D.lpstrFile=B;D.nMaxFile=UE_ARRAY_COUNT(B);
+  D.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+  if(::GetOpenFileNameW(&D))return FString(B);
+#endif
+  return FString();
+ }
+ FReply AddPs4Game(){
+  const FString P=PickPs4File();if(P.IsEmpty())return FReply::Handled();
+  if(!FPaths::FileExists(P)||!(FPaths::GetExtension(P).Equals(TEXT("elf"),ESearchCase::IgnoreCase)||
+      FPaths::GetCleanFilename(P).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase))){
+   Say(TEXT("Choose legally dumped PS4 .elf or eboot.bin. Encrypted PS4 PKG cannot be directly booted."));return FReply::Handled();
+  }
+  const FString Entry=TEXT("PS4|")+P;
+  if(GamePath.IsValid())GamePath->SetText(FText::FromString(P));
+  SelectedGameEntry=Entry;Remember(Entry);return FReply::Handled();
+ }
+ FReply LaunchPs4(const FString& Entry){
+  const FString Game=EntryPath(Entry);
+  if(!IsPs4Entry(Entry)||!FPaths::FileExists(Game)){
+   Say(TEXT("PS4 game executable missing."));return FReply::Handled();
+  }
+  if(!(FPaths::GetExtension(Game).Equals(TEXT("elf"),ESearchCase::IgnoreCase)||
+       FPaths::GetCleanFilename(Game).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase))||
+       Game.Contains(TEXT("\""))){
+   Say(TEXT("PS4 game must be ELF/eboot.bin, not a PKG."));return FReply::Handled();
+  }
+  const FString Exe=DetectShadExe();
+  if(!FPaths::FileExists(Exe)){Say(TEXT("shadPS4 missing; use COYOTE ENGINE HUB > INSTALL / REPAIR ALL ENGINES."));return FReply::Handled();}
+  const FString Args=FString::Printf(TEXT("\"%s\""),*Game);
+  auto H=FPlatformProcess::CreateProc(*Exe,*Args,true,false,false,nullptr,0,*FPaths::GetPath(Exe),nullptr,nullptr,nullptr);
+  if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("PS4 launch requested via shadPS4. Compatibility not guaranteed; consult emulator logs."));}
+  else Say(TEXT("shadPS4 did not start. Check Engine Hub diagnostics."));
+  return FReply::Handled();
+ }
+ FReply OpenShadPs4(){
+  const FString Exe=DetectShadExe();
+  if(!FPaths::FileExists(Exe)){Say(TEXT("shadPS4 missing; use INSTALL / REPAIR ALL ENGINES."));return FReply::Handled();}
+  auto H=FPlatformProcess::CreateProc(*Exe,TEXT(""),true,false,false,nullptr,0,*FPaths::GetPath(Exe),nullptr,nullptr,nullptr);
+  if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("Started shadPS4 core from COYOTE ENGINE HUB."));}
+  else Say(TEXT("Cannot launch shadPS4; inspect diagnostics."));
+  return FReply::Handled();
+ }
+
  FString PickPs3File(){
  #if PLATFORM_WINDOWS
   WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
@@ -354,7 +416,8 @@ class FCoyoteX : public IModuleInterface {
  }
  static bool IsPs3Entry(const FString& Entry){return Entry.StartsWith(TEXT("PS3|"),ESearchCase::CaseSensitive);}
  static bool IsPs5Entry(const FString& E){return E.StartsWith(TEXT("PS5|"),ESearchCase::CaseSensitive);}
- static FString EntryPath(const FString& E){return (IsPs3Entry(E)||IsPs5Entry(E))?E.Mid(4):E;}
+  static bool IsPs4Entry(const FString& E){return E.StartsWith(TEXT("PS4|"),ESearchCase::CaseSensitive);}
+ static FString EntryPath(const FString& E){return (IsPs3Entry(E)||IsPs4Entry(E)||IsPs5Entry(E))?E.Mid(4):E;}
  static FString DisplayPs3Name(const FString& Entry){
   const FString P=EntryPath(Entry);
   if(FPaths::GetCleanFilename(P).Equals(TEXT("EBOOT.BIN"),ESearchCase::IgnoreCase)){
@@ -443,6 +506,7 @@ class FCoyoteX : public IModuleInterface {
  }
  static FString DisplayGameName(const FString& P){
   if(IsPs3Entry(P))return DisplayPs3Name(P);
+  if(IsPs4Entry(P))return FPaths::GetCleanFilename(EntryPath(P)).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase)?FPaths::GetCleanFilename(FPaths::GetPath(EntryPath(P))):FPaths::GetBaseFilename(EntryPath(P));
   if(IsPs5Entry(P))return FPaths::GetCleanFilename(EntryPath(P)).Equals(TEXT("eboot.bin"),ESearchCase::IgnoreCase)?FPaths::GetCleanFilename(FPaths::GetPath(EntryPath(P))):FPaths::GetBaseFilename(EntryPath(P));
   if(FPaths::GetCleanFilename(P).Equals(TEXT("default.xex"),ESearchCase::IgnoreCase)){
    return FPaths::GetCleanFilename(FPaths::GetPath(P));
@@ -626,13 +690,14 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    Tile->AddSlot().AutoHeight().Padding(0,13,0,5)
     [Text(DisplayGameName(P),18,true)];
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
-    [Text(IsPs5Entry(P)?TEXT("PLAYSTATION 5 / KYTYPS5"):IsPs3Entry(P)?TEXT("PLAYSTATION 3 / RPCS3"):IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
+    [Text(IsPs5Entry(P)?TEXT("PLAYSTATION 5 / KYTYPS5"):IsPs4Entry(P)?TEXT("PLAYSTATION 4 / SHADPS4"):IsPs3Entry(P)?TEXT("PLAYSTATION 3 / RPCS3"):IsXbox360File(P)?(FPaths::GetExtension(P).Equals(TEXT("iso"),ESearchCase::IgnoreCase)?TEXT("XBOX 360  /  ISO"):TEXT("XBOX 360  /  XEX")):TEXT("LOCAL GAME  /  EXE"),11,true,Muted())];
    Tile->AddSlot().AutoHeight()
-    [Action(IsPs5Entry(P)?(FPaths::GetExtension(EntryPath(P)).Equals(TEXT("pkg"),ESearchCase::IgnoreCase)?TEXT("FIRST BOOT PKG"):TEXT("PLAY GAME")):IsPs3Entry(P)?TEXT("PLAY GAME"):IsXbox360File(P)?TEXT("PLAY GAME"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
+    [Action(IsPs5Entry(P)?(FPaths::GetExtension(EntryPath(P)).Equals(TEXT("pkg"),ESearchCase::IgnoreCase)?TEXT("FIRST BOOT PKG"):TEXT("PLAY GAME")):IsPs4Entry(P)?TEXT("PLAY GAME"):IsPs3Entry(P)?TEXT("PLAY GAME"):IsXbox360File(P)?TEXT("PLAY GAME"):TEXT("SELECT GAME"),FOnClicked::CreateLambda([this,P](){
      SelectedGameEntry=P;
      if(GamePath.IsValid())GamePath->SetText(FText::FromString(EntryPath(P)));
      if(IsPs5Entry(P))return LaunchPs5(P);
-     if(IsPs3Entry(P))return LaunchPs3(P);
+     if(IsPs4Entry(P))return LaunchPs4(P);
+      if(IsPs3Entry(P))return LaunchPs3(P);
      if(IsXbox360File(P))return LaunchXbox360(P);
      Say(TEXT("Selected game: ")+FPaths::GetCleanFilename(P));
      return FReply::Handled();
@@ -672,7 +737,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    RefreshCards();
    Say(TEXT("Added to Library: ")+DisplayGameName(P));
   }
- void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if(((IsPs3Entry(P)||IsPs5Entry(P))?FPaths::FileExists(EntryPath(P)):FPaths::FileExists(P)&&IsAllowedLibraryFile(P))) Library.Add(MakeShared<FString>(P));}
+ void LoadLibrary(){TArray<FString> Rows; FFileHelper::LoadFileToStringArray(Rows,*(FPaths::ProjectSavedDir()/TEXT("CoyoteLibrary.txt"))); for(auto& P:Rows) if(((IsPs3Entry(P)||IsPs4Entry(P)||IsPs5Entry(P))?FPaths::FileExists(EntryPath(P)):FPaths::FileExists(P)&&IsAllowedLibraryFile(P))) Library.Add(MakeShared<FString>(P));}
  FTSTicker::FDelegateHandle Tick;
  bool Busy=false;
  TSharedPtr<STextBlock> Phase;
@@ -692,6 +757,10 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  FReply Full(){if(GEngine && GEngine->GetGameUserSettings()){auto* U=GEngine->GetGameUserSettings(); U->SetFullscreenMode(U->GetFullscreenMode()==EWindowMode::WindowedFullscreen?EWindowMode::Windowed:EWindowMode::WindowedFullscreen); U->ApplySettings(false);}return FReply::Handled();}
  FReply Cloud(){auto R=FHttpModule::Get().CreateRequest(); R->SetURL(TEXT("https://zxrokgzdgydeimmouiwn.supabase.co/functions/v1/update-manifest")); R->SetVerb(TEXT("GET")); R->OnProcessRequestComplete().BindLambda([this](FHttpRequestPtr,FHttpResponsePtr P,bool Ok){Say(Ok&&P.IsValid()&&P->GetResponseCode()==200?TEXT("Cloud reachable. Updates not installed by this build."):TEXT("Cloud unavailable."));});R->ProcessRequest();return FReply::Handled();}
  FReply Run(bool Probe,bool Execute){
+   if(!Probe&&IsPs4Entry(SelectedGameEntry)&&GamePath.IsValid()&&EntryPath(SelectedGameEntry).Equals(GamePath->GetText().ToString(),ESearchCase::IgnoreCase)){
+    if(Execute)return LaunchPs4(SelectedGameEntry);
+    Say(TEXT("PS4 routed to shadPS4. File presence is not a playability test."));return FReply::Handled();
+   }
    if(!Probe&&IsPs5Entry(SelectedGameEntry)&&GamePath.IsValid()&&EntryPath(SelectedGameEntry).Equals(GamePath->GetText().ToString(),ESearchCase::IgnoreCase)){
     return Execute?LaunchPs5(SelectedGameEntry):DiagnosePs5(SelectedGameEntry);
    }
@@ -871,6 +940,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD PS3 GAME"),FOnClicked::CreateLambda([this](){return AddPs3Game();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("SCAN FOLDER"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
   Inputs->AddSlot().AutoHeight()[Buttons];
+  Inputs->AddSlot().AutoHeight().Padding(0,9,0,7)[Ghost(TEXT("ADD PS4 ELF / EBOOT"),FOnClicked::CreateRaw(this,&FCoyoteX::AddPs4Game))];
   Inputs->AddSlot().AutoHeight().Padding(0,9,0,0)[Ghost(TEXT("ADD PS5 PKG / GAME"),FOnClicked::CreateRaw(this,&FCoyoteX::AddPs5Game))];
   auto Ps5Tools=SNew(SHorizontalBox);
   Ps5Tools->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("PKG READER 2.0"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Analyze"));}))];
@@ -905,7 +975,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   auto Hub=SNew(SVerticalBox);
   Hub->AddSlot().AutoHeight()[Label(TEXT("ALL-IN-ONE CONTROL"))];
   Hub->AddSlot().AutoHeight().Padding(0,8,0,8)[Heading(TEXT("COYOTE X GAME ENGINE"),25)];
-  Hub->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Install and manage local Xbox 360, PS3 and experimental PS5 backends automatically. Games launch from Library; independent emulator processes still run underneath."),13,false,Muted())];
+  Hub->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Manage Xbox 360, PS3, PS4 and experimental PS5 backends. COYOTE X is our interface; emulator authors and licenses are credited."),13,false,Muted())];
   auto HubButtons=SNew(SHorizontalBox);
   HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Action(TEXT("INSTALL / REPAIR ALL ENGINES"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Install"));}))];
   HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Ghost(TEXT("FULL CMD DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
@@ -938,7 +1008,17 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   RPCS->AddSlot().AutoHeight()[Action(TEXT("OPEN RPCS3"),FOnClicked::CreateLambda([this](){return OpenRpcs3();}))];
   Row->AddSlot().FillWidth(1)[Panel(RPCS)];
   V->AddSlot().AutoHeight()[Row];
-    auto PS5=SNew(SVerticalBox);
+  auto PS4=SNew(SVerticalBox);
+  PS4->AddSlot().AutoHeight()[Label(TEXT("PLAYSTATION 4 / SHADPS4"))];
+  PS4->AddSlot().AutoHeight().Padding(0,9,0,9)[Heading(TEXT("PS4 ENGINE"),25)];
+  PS4->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Uses the separately licensed shadPS4 emulator (GPL-2.0-or-later). Launch a legal PS4 ELF or eboot.bin; compatibility varies."),13,false,Muted())];
+  auto PS4Buttons=SNew(SHorizontalBox);
+  PS4Buttons->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("OPEN PS4 ENGINE"),FOnClicked::CreateRaw(this,&FCoyoteX::OpenShadPs4))];
+  PS4Buttons->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("ADD PS4 ELF"),FOnClicked::CreateRaw(this,&FCoyoteX::AddPs4Game))];
+  PS4Buttons->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("SOURCE / LICENSE"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://github.com/shadps4-emu/shadPS4"));}))];
+  PS4->AddSlot().AutoHeight()[PS4Buttons];
+  V->AddSlot().AutoHeight().Padding(0,16,0,0)[Panel(PS4)];
+  auto PS5=SNew(SVerticalBox);
   PS5->AddSlot().AutoHeight()[Label(TEXT("PLAYSTATION 5 / EXPERIMENTAL"))];
   PS5->AddSlot().AutoHeight().Padding(0,9,0,9)[Heading(TEXT("KYTYPS5"),25)];
   PS5->AddSlot().AutoHeight().Padding(0,0,0,12)[Text(TEXT("Official KytyPS5 launcher with checksum-verified installation. PKG supports inspection only; extracted eboot.bin and .zar are possible test candidates."),13,false,Muted())];
@@ -964,7 +1044,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   PlusButtons->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OFFICIAL KYTYPLUS"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://github.com/Coder787-source/KytyPlus/releases"));}))];
   PS5Plus->AddSlot().AutoHeight()[PlusButtons];
   V->AddSlot().AutoHeight().Padding(0,16,0,0)[Panel(PS5Plus)];
-  V->AddSlot().AutoHeight().Padding(0,19)[Panel(Text(TEXT("Xbox 360: Xenia | PS3: RPCS3 | experimental PS5: KytyPS5. Game compatibility is not guaranteed."),14,false,Muted()))];
+  V->AddSlot().AutoHeight().Padding(0,19)[Panel(Text(TEXT("Xbox 360: Xenia | PS3: RPCS3 | PS4: shadPS4 | PS5 experimental: KytyPS5/KytyPlus. Upstream credits and licenses retained."),14,false,Muted()))];
   return V;
  }
 
