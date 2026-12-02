@@ -708,6 +708,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
 
  TSharedPtr<SBorder> Root;
  TSharedPtr<SVerticalBox> GameCards;
+ TSharedPtr<STextBlock> DiagnosticContent;
 
  void RefreshCards(){
   if(!GameCards)return;
@@ -721,10 +722,20 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
     GameCards->AddSlot().AutoHeight().Padding(0,0,0,14)[Row];
    }
    auto Tile=SNew(SVerticalBox);
+   const FSlateBrush* Poster=IsPs5Entry(P)?static_cast<const FSlateBrush*>(&PS5CoverBrush):
+    IsPs4Entry(P)?static_cast<const FSlateBrush*>(&PS4CoverBrush):
+    IsPs3Entry(P)?static_cast<const FSlateBrush*>(&PS3CoverBrush):
+    IsXbox360File(P)?static_cast<const FSlateBrush*>(&XboxCoverBrush):
+    static_cast<const FSlateBrush*>(&ShowcaseBrush);
    Tile->AddSlot().AutoHeight()
-    [SNew(SBox).HeightOverride(112)
-     [SNew(SBorder).BorderImage(&ShowcaseBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
-      [SNew(SBox).WidthOverride(110).HeightOverride(100)[SNew(SCoyoteMark)]]]];
+    [SNew(SBox).HeightOverride(162)
+     [SNew(SBorder).BorderImage(Poster).Padding(12)
+      [SNew(SOverlay)
+       +SOverlay::Slot()[SNew(SCoyoteNeonArt).Visibility(EVisibility::HitTestInvisible)]
+       +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+        [SNew(SBox).WidthOverride(115).HeightOverride(125)[SNew(SCoyoteMark)]]
+       +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+        [Text(IsPs5Entry(P)?TEXT("PS5 / EXPERIMENT"):IsPs4Entry(P)?TEXT("PS4 / ENGINE"):IsPs3Entry(P)?TEXT("PS3 / ENGINE"):IsXbox360File(P)?TEXT("XBOX 360"):TEXT("PC GAME"),11,true,FLinearColor(.87f,.80f,1.f,1.f))]]]];
    Tile->AddSlot().AutoHeight().Padding(0,13,0,5)
     [Text(DisplayGameName(P),18,true)];
    Tile->AddSlot().AutoHeight().Padding(0,0,0,12)
@@ -741,7 +752,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
      return FReply::Handled();
     }))];
    Row->AddSlot().FillWidth(1).Padding(0,0,10,0)
-    [SNew(SBox).HeightOverride(259)[Panel(Tile)]];
+    [SNew(SBox).HeightOverride(320)[Panel(Tile)]];
    ++Index;
   }
   if(Index%3!=0 && Index>0){
@@ -754,7 +765,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    auto EmptyCopy=SNew(SVerticalBox);
    EmptyCopy->AddSlot().AutoHeight()[Heading(TEXT("YOUR COLLECTION STARTS HERE"),21)];
    EmptyCopy->AddSlot().AutoHeight().Padding(0,8,0,12)
-    [Text(TEXT("Add your own Xbox 360 ISO/XEX or local EXE. COYOTE X never invents installed titles."),14,false,Muted())];
+    [Text(TEXT("Import your own Xbox 360, PS3, PS4 or PS5 game files. Neon cover art is an original placeholder, not a game screenshot."),14,false,Muted())];
    EmptyCopy->AddSlot().AutoHeight()[Ghost(TEXT("CHOOSE A GAME"),FOnClicked::CreateLambda([this](){return SelectGameFile();}))];
    Empty->AddSlot().FillWidth(1).VAlign(VAlign_Center)[EmptyCopy];
    GameCards->AddSlot().AutoHeight()[Panel(Empty)];
@@ -977,7 +988,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  }
  TSharedRef<SWidget> LibraryPage(){
   auto V=SNew(SVerticalBox);
-  V->AddSlot().AutoHeight()[PageHeader(TEXT("MY LIBRARY"),TEXT("Your own collection — not a store, and no invented game artwork."))];
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("NEON GAME LIBRARY"),TEXT("Your own titles. Distinct platform colors, original cover art, one-click game actions."))];
   auto LibraryBar=SNew(SHorizontalBox);
   LibraryBar->AddSlot().AutoWidth().Padding(0,0,10,0)[Ghost(TEXT("ALL GAMES"),FOnClicked::CreateLambda([this](){Say(TEXT("Showing your saved local games."));return FReply::Handled();}))];
   LibraryBar->AddSlot().AutoWidth().Padding(0,0,10,0)[Ghost(TEXT("ENGINE CENTER"),FOnClicked::CreateLambda([this](){SetPage(2);return FReply::Handled();}))];
@@ -1018,7 +1029,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("CHECK IMPORTS"),FOnClicked::CreateLambda([this](){return Run(false,false);}))];
   Tests->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("PLAY GAME / TEST"),FOnClicked::CreateLambda([this](){return Run(false,true);}))];
   V->AddSlot().AutoHeight()[Tests];
-  V->AddSlot().AutoHeight().Padding(0,24,0,11)[Heading(TEXT("YOUR COLLECTION"),20)];
+  V->AddSlot().AutoHeight().Padding(0,24,0,11)[Heading(TEXT("GAME VAULT  /  YOUR COLLECTION"),20)];
   V->AddSlot().AutoHeight()[SAssignNew(GameCards,SVerticalBox)];RefreshCards();
 
   return V;
@@ -1236,13 +1247,15 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.24f,.17f,.32f,.45f),10.f))
    .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.09f,.29f,.5f),10.f));
   const FString Version=ReadInstalledVersion();
-  const TCHAR* Tabs[]={TEXT("DASHBOARD"),TEXT("LIBRARY"),TEXT("ENGINES"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS")};
+  const TCHAR* Tabs[]={TEXT("HOME"),TEXT("GAME LIBRARY"),TEXT("ENGINE HUB"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS"),TEXT("GTA 6 LAB"),TEXT("DIAGNOSTICS")};
+ const int32 Order[]={0,1,2,7,8,3,4,5,6};
   auto Nav=SNew(SVerticalBox);
   Nav->AddSlot().AutoHeight().Padding(0,0,0,35)[Brand()];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,10)[Label(TEXT("WORKSPACE"))];
-  for(int32 I=0;I<UE_ARRAY_COUNT(Tabs);++I)Nav->AddSlot().AutoHeight().Padding(0,4)[NavItem(Tabs[I],I)];
+  for(int32 J=0;J<UE_ARRAY_COUNT(Order);++J){const int32 I=Order[J];Nav->AddSlot().AutoHeight().Padding(0,3)[NavItem(Tabs[I],I)];}
   Nav->AddSlot().FillHeight(1)[SNew(SSpacer)];
-  Nav->AddSlot().AutoHeight().Padding(5,0,0,8)[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(FLinearColor(.45f,.9f,.73f,1.f))];
+  Nav->AddSlot().AutoHeight().Padding(5,0,0,5)[Text(TEXT("●  LOCAL CORE ONLINE"),11,true,FLinearColor(.24f,.82f,1.f,1.f))];
+ Nav->AddSlot().AutoHeight().Padding(5,0,0,8)[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(FLinearColor(.45f,.9f,.73f,1.f))];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,1)[Text(TEXT("LOCAL MODE / WINDOWS"),11,false,Muted())];
   auto Switch=SNew(SWidgetSwitcher);
   Switch->AddSlot(INDEX_NONE)[DashboardPage(Version)];
@@ -1255,9 +1268,10 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Switch->SetActiveWidgetIndex(0);
   Pages=Switch;
   auto Bar=SNew(SHorizontalBox);
-  Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Heading(TEXT("COYOTE X"),16)];
-  Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(17,0)[Text(TEXT("/   CINEMATIC LAUNCHER"),12,true,Muted())];
-  Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Text(FString(TEXT("INSTALLED  "))+Version,12,true,Purple())];
+  Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Heading(TEXT("COYOTE X   /   NEON"),16)];
+  Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(17,0)[Text(TEXT("/   GAMING COMMAND CENTER"),12,true,Muted())];
+  Bar->AddSlot().AutoWidth().Padding(0,0,14,0).VAlign(VAlign_Center)[Text(TEXT("●  LOCAL"),11,true,FLinearColor(.24f,.82f,1.f,1.f))];
+ Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Text(FString(TEXT("CORE  "))+Version,12,true,Purple())];
   auto Main=SNew(SVerticalBox);
   Main->AddSlot().AutoHeight()[SNew(SBorder).BorderImage(&TopBrush).Padding(FMargin(26,18))[Bar]];
   Main->AddSlot().FillHeight(1).Padding(FMargin(25,20,25,0))
@@ -1268,7 +1282,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    [SAssignNew(Status,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Ready. No game compatibility verified."))).Font(FCoreStyle::GetDefaultFontStyle("Regular",12)).ColorAndOpacity(Muted())];
   return SAssignNew(Root,SBorder).BorderImage(&BackBrush).Padding(0)
    [SNew(SHorizontalBox)
-    +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(220)[SNew(SBorder).BorderImage(&SidebarBrush).Padding(FMargin(17,24,13,20))[Nav]]]
+    +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(235)[SNew(SBorder).BorderImage(&SidebarBrush).Padding(FMargin(17,22,13,19))[Nav]]]
     +SHorizontalBox::Slot().FillWidth(1)[Main]];
  }
 
