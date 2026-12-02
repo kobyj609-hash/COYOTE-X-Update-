@@ -175,7 +175,7 @@ class FCoyoteX : public IModuleInterface {
    return FReply::Handled();
   }
   const FString ActionName(Mode);
-  if(ActionName!=TEXT("Install")&&ActionName!=TEXT("Audit")&&ActionName!=TEXT("Reports")){
+  if(ActionName!=TEXT("Install")&&ActionName!=TEXT("Audit")&&ActionName!=TEXT("Reports")&&ActionName!=TEXT("GTA6")){
    Say(TEXT("Unrecognized Engine Hub command."));return FReply::Handled();
   }
   const FString Args=FString::Printf(TEXT("-NoProfile -ExecutionPolicy Bypass -File \"%s\" -Action \"%s\""),*Tool,Mode);
@@ -188,6 +188,24 @@ class FCoyoteX : public IModuleInterface {
   Say(TEXT("COYOTE ENGINE HUB installer and diagnostic are for Windows."));
 #endif
   return FReply::Handled();
+ }
+
+
+ // Once per packaged launcher process, run a nonblocking CMD audit.
+ // The CMD helper is staged by the update kit, so it is not required for normal startup.
+ void StartStartupCmdAudit(){
+#if PLATFORM_WINDOWS
+  const FString App=FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+  if(App.IsEmpty())return;
+  const FString Script=FPaths::Combine(App,TEXT("COYOTE X"),TEXT("EngineHub"),TEXT("Startup-Audit.cmd"));
+  if(!FPaths::FileExists(Script)){Say(TEXT("Auto-audit not installed; use COYOTE ENGINE HUB to repair. No audit was run."));return;}
+  const FString Args=FString::Printf(TEXT("/D /C \"\"%s\"\""),*Script);
+  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/cmd.exe"),*Args,true,false,false,nullptr,0,*FPaths::GetPath(Script),nullptr,nullptr,nullptr);
+  if(H.IsValid()){
+   FPlatformProcess::CloseProc(H);
+   Say(TEXT("COYOTE X auto-audit started in CMD. Results: %LOCALAPPDATA%/COYOTE X/Diagnostics/LatestReport.txt"));
+  }else Say(TEXT("Automatic CMD audit could not be started; use FULL CMD DIAGNOSTICS."));
+#endif
  }
 
  FString PickPs5File(){
@@ -775,7 +793,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    }
    if(Busy)return FReply::Handled(); FString E=EnginePath->GetText().ToString(), G=Probe?Base()/TEXT("Probe/CoyoteProbe.exe"):GamePath->GetText().ToString(); FPaths::NormalizeFilename(E);FPaths::NormalizeFilename(G); if(!FPaths::FileExists(E)||!FPaths::FileExists(G)||E.Contains(TEXT("\""))||G.Contains(TEXT("\""))){Say(TEXT("Select valid engine and title files."));return FReply::Handled();} SetBusy(true);Say(TEXT("Checking Xbox imports...")); FString Report=FPaths::ProjectSavedDir()/TEXT("CoyoteReports")/FDateTime::UtcNow().ToString(); IFileManager::Get().MakeDirectory(*Report,true);
  Async(EAsyncExecution::ThreadPool,[this,E,G,Report,Probe,Execute](){auto Invoke=[&](bool Exec,FString& Out){void* Read=nullptr;void* Write=nullptr; if(!FPlatformProcess::CreatePipe(Read,Write))return -1; FString Args=TEXT("run --console series-s --unimplemented trap ")+(Exec?FString(TEXT("--execute ")):FString())+TEXT("\"")+G+TEXT("\""); auto H=FPlatformProcess::CreateProc(*E,*Args,false,true,true,nullptr,0,*FPaths::GetPath(E),Write,nullptr,nullptr); int32 Code=-1; if(H.IsValid()){double Start=FPlatformTime::Seconds();while(FPlatformProcess::IsProcRunning(H)&&FPlatformTime::Seconds()-Start<60){{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::Sleep(.05f);}if(FPlatformProcess::IsProcRunning(H)){Out+=TEXT("\nCOYOTE_TIMEOUT\n"); FPlatformProcess::TerminateProc(H,true);FPlatformProcess::WaitForProc(H);}else FPlatformProcess::GetProcReturnCode(H,&Code);{ FString Chunk=FPlatformProcess::ReadPipe(Read); if(Out.Len()<2000000) Out+=Chunk.Left(2000000-Out.Len()); }FPlatformProcess::CloseProc(H);}FPlatformProcess::ClosePipe(Read,Write);return Code;}; FString Bind,Output; int32 B=Invoke(false,Bind); FFileHelper::SaveStringToFile(Bind,*(Report/TEXT("bind.txt"))); TArray<FString> Lines;Bind.ParseIntoArrayLines(Lines);bool Ready=B==0&&Lines.Contains(TEXT("COYOTE_BIND missing_total=0"))&&Bind.Contains(TEXT("not executing"))&&!Bind.Contains(TEXT("missing dlls"))&&!Bind.Contains(TEXT("COYOTE_TIMEOUT")); FString Result=Ready?TEXT("Bind passed; execution not requested."):TEXT("Bind failed; execution blocked.");if(Ready&&Execute){int32 C=Invoke(true,Output);FFileHelper::SaveStringToFile(Output,*(Report/TEXT("runtime.txt")));bool Pass=C==0&&Output.Contains(TEXT("COYOTE: entry reached"))&&Output.Contains(TEXT("COYOTE: runtime init PASS"))&&Output.Contains(TEXT("COYOTE: CPU PASS"));Result=Probe?(Pass?TEXT("Synthetic first boot PASS"):TEXT("Synthetic first boot NOT VERIFIED")):FString::Printf(TEXT("Session exit %d; inspect logs; compatibility unverified"),C);}AsyncTask(ENamedThreads::GameThread,[this,Result,Report](){SetBusy(false);Say(Result+TEXT("\n")+Report);});});return FReply::Handled();}
- virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} if(auto* U=GEngine->GetGameUserSettings()){U->SetFullscreenMode(EWindowMode::Windowed);U->SetScreenResolution(FIntPoint(1280,800));U->ApplySettings(false);} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(BuildDashboard());if(!GIsEditor){Shortcut();}return false;}));}
+ virtual void StartupModule() override {Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float){if(!GEngine||!GEngine->GameViewport)return true; if(Root)return false; if(auto* W=GEngine->GameViewport->GetWorld()){if(auto* PC=W->GetFirstPlayerController()){PC->bShowMouseCursor=true; FInputModeUIOnly Mode; Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(Mode);}} if(auto* U=GEngine->GetGameUserSettings()){U->SetFullscreenMode(EWindowMode::Windowed);U->SetScreenResolution(FIntPoint(1280,800));U->ApplySettings(false);} LoadLibrary(); GEngine->GameViewport->AddViewportWidgetContent(BuildDashboard());if(!GIsEditor){StartStartupCmdAudit();Shortcut();}return false;}));}
  int32 Page=0;
  TSharedPtr<SWidgetSwitcher> Pages;
 
@@ -951,6 +969,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   auto RealTestRow=SNew(SHorizontalBox);
   RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Action(TEXT("FIRST BOOT GTA 6 / PS5"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
   RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
+  RealTestRow->AddSlot().AutoWidth().Padding(0,9,8,0)[Ghost(TEXT("PREPARE GTA 6 PS5"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("GTA6"));}))];
   RealTestRow->AddSlot().FillWidth(1).VAlign(VAlign_Center)[Text(TEXT("Choose PKG, install with KytyPlus PFS, find eboot, then confirm diagnostic boot. Errors are logged."),12,false,Muted())];
   Inputs->AddSlot().AutoHeight()[RealTestRow];
   Inputs->AddSlot().AutoHeight().Padding(0,9,0,0)[Ghost(TEXT("PS5 DEBUG BOOT (ZAR / EBOOT)"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("Boot"));}))];
@@ -979,7 +998,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   auto HubButtons=SNew(SHorizontalBox);
   HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Action(TEXT("INSTALL / REPAIR ALL ENGINES"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Install"));}))];
   HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Ghost(TEXT("FULL CMD DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
-  HubButtons->AddSlot().AutoWidth().Padding(0,9,0,0)[Ghost(TEXT("OPEN DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Reports"));}))];
+  HubButtons->AddSlot().AutoWidth().Padding(0,9,9,0)[Ghost(TEXT("OPEN DIAGNOSTICS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Reports"));}))];
+  HubButtons->AddSlot().AutoWidth().Padding(0,9,0,0)[Action(TEXT("PREPARE GTA 6 PS5"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("GTA6"));}))];
   Hub->AddSlot().AutoHeight()[HubButtons];
   V->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(Hub)];
   auto Row=SNew(SHorizontalBox);
