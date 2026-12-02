@@ -1772,8 +1772,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   if(AccountBusy){AccountMessage(TEXT("Authentication request already running."));return FReply::Handled();}
   const FString Email=AccountField(AccountEmail);
   const FString Password=AccountPassword.IsValid()?AccountPassword->GetText().ToString():FString();
-  if(!Email.Contains(TEXT("@"))||Email.Len()>254||Password.Len()<8||Password.Len()>256){
-   AccountMessage(TEXT("Enter a valid email and your password (8–256 characters)."));return FReply::Handled();
+  if(!Email.Contains(TEXT("@"))||Email.Len()>254||Password.IsEmpty()||Password.Len()>256){
+   AccountMessage(TEXT("Enter a valid email and the password for your account."));return FReply::Handled();
   }
   AccountWipeLocal();
   if(AccountPassword.IsValid())AccountPassword->SetText(FText::GetEmpty());
