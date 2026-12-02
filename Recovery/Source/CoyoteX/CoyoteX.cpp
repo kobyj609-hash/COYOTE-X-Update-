@@ -934,7 +934,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    [SNew(SBox).WidthOverride(63).HeightOverride(63)[SNew(SCoyoteMark)]]
    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Wordmark];
  }
- void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<11){Page=I;Pages->SetActiveWidgetIndex(I);}}
+ void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<12){Page=I;Pages->SetActiveWidgetIndex(I);}}
  TSharedRef<SWidget> NavItem(const TCHAR* Name,int32 I){
   return SNew(SBorder).BorderImage(&NavBrush)
    .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.25f,.12f,.46f,1.f):FLinearColor(.035f,.030f,.080f,1.f));})
@@ -1683,6 +1683,207 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    });
   return FReply::Handled();
  }
+
+ // COYOTE X Accounts — email/password Supabase Auth, ephemeral session, per-user RLS.
+ // All users have standard rights by default; owner membership is exclusively server controlled.
+ FString AccountAccessToken,AccountUserId,AccountCurrentEmail;
+ TSharedPtr<SEditableTextBox> AccountEmail,AccountPassword,AccountDisplay;
+ TSharedPtr<STextBlock> AccountStatus,AccountRole,AccountProfileStatus;
+ bool AccountBusy=false;
+ uint64 AccountSessionGeneration=0;
+ void AccountMessage(const FString& S){if(AccountStatus.IsValid())AccountStatus->SetText(FText::FromString(S));}
+ void AccountShowRole(){
+  if(AccountRole.IsValid())AccountRole->SetText(FText::FromString(
+   AccountAccessToken.IsEmpty()?TEXT("GUEST  /  NOT SIGNED IN"):
+   OwnerVerified?TEXT("OWNER  /  PRIVILEGED ACCOUNT"):TEXT("USER  /  STANDARD ACCOUNT")));
+ }
+ FString AccountField(const TSharedPtr<SEditableTextBox>& F) const {
+  FString V=F.IsValid()?F->GetText().ToString():FString();V.TrimStartAndEndInline();return V;
+ }
+ void AccountWipeLocal(){
+  ++AccountSessionGeneration;
+  AccountAccessToken.Empty();AccountUserId.Empty();AccountCurrentEmail.Empty();
+  AccountBusy=false;
+  OwnerClear();
+  if(AccountPassword.IsValid())AccountPassword->SetText(FText::GetEmpty());
+  if(AccountProfileStatus.IsValid())AccountProfileStatus->SetText(FText::FromString(TEXT("No profile loaded.")));
+  AccountShowRole();
+ }
+ FReply AccountLogout(){
+  const FString OldToken=AccountAccessToken.IsEmpty()?OwnerAccessToken:AccountAccessToken;
+  AccountWipeLocal();
+  AccountMessage(TEXT("Signed out. No passwords or session tokens are saved to disk."));
+  if(!OldToken.IsEmpty())OwnerRequest(TEXT("/auth/v1/logout"),TEXT("POST"),OldToken,TEXT("{}"),
+   [](int32,const FString&){}); // Revoke the server session where available.
+  return FReply::Handled();
+ }
+ void AccountReadProfile(uint64 Gen){
+  if(AccountAccessToken.IsEmpty()||AccountUserId.IsEmpty())return;
+  OwnerRequest(TEXT("/rest/v1/coyote_profiles?select=display_name&user_id=eq.")+AccountUserId,
+   TEXT("GET"),AccountAccessToken,FString(),
+   [this,Gen](int32 Code,const FString& Data){
+    if(Gen!=AccountSessionGeneration)return;
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    if(Code==200&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Data),Rows)){
+     FString Name;
+     if(Rows.Num()>0&&Rows[0].IsValid()&&Rows[0]->AsObject().IsValid())
+      Rows[0]->AsObject()->TryGetStringField(TEXT("display_name"),Name);
+     if(AccountDisplay.IsValid()&&!Name.IsEmpty())AccountDisplay->SetText(FText::FromString(Name));
+     if(AccountProfileStatus.IsValid())AccountProfileStatus->SetText(
+      FText::FromString(Name.IsEmpty()?TEXT("Choose a public display name and click SAVE PROFILE."):TEXT("PROFILE  /  ")+Name));
+    }else if(AccountProfileStatus.IsValid())
+     AccountProfileStatus->SetText(FText::FromString(TEXT("Could not load profile. Check your connection.")));
+   });
+ }
+ void AccountReadOwner(uint64 Gen,const FString& Token,const FString& Uid){
+  OwnerRequest(TEXT("/rest/v1/cx_web_owners?select=user_id&user_id=eq.")+Uid,TEXT("GET"),Token,FString(),
+   [this,Gen,Token,Uid](int32 Code,const FString& Data){
+    if(Gen!=AccountSessionGeneration)return;
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    const bool Valid=Code==200&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Data),Rows);
+    if(!Valid){
+     AccountWipeLocal();
+     AccountMessage(TEXT("Could not verify account permissions. Login again after checking the network."));
+     return;
+    }
+    OwnerVerified=(Rows.Num()==1);
+    if(OwnerVerified){
+     OwnerAccessToken=Token;OwnerUserId=Uid;
+     OwnerNote(TEXT("Owner session is verified. The private control center is unlocked."));
+     OwnerRefresh();
+    }else{
+     OwnerAccessToken.Empty();OwnerUserId.Empty();
+     OwnerNote(TEXT("Owner controls locked. This is a normal USER account."));
+    }
+    AccountShowRole();
+    AccountMessage(OwnerVerified?TEXT("Logged in as OWNER. You may open OWNER HUB."):
+     TEXT("Logged in as USER. Library and Store are available."));
+   });
+ }
+ FReply AccountLogin(){
+  if(AccountBusy){AccountMessage(TEXT("Authentication request already running."));return FReply::Handled();}
+  const FString Email=AccountField(AccountEmail);
+  const FString Password=AccountPassword.IsValid()?AccountPassword->GetText().ToString():FString();
+  if(!Email.Contains(TEXT("@"))||Email.Len()>254||Password.Len()<8||Password.Len()>256){
+   AccountMessage(TEXT("Enter a valid email and your password (8–256 characters)."));return FReply::Handled();
+  }
+  AccountWipeLocal();
+  if(AccountPassword.IsValid())AccountPassword->SetText(FText::GetEmpty());
+  AccountBusy=true;
+  const uint64 Gen=AccountSessionGeneration;
+  auto Data=MakeShared<FJsonObject>();Data->SetStringField(TEXT("email"),Email);Data->SetStringField(TEXT("password"),Password);
+  AccountMessage(TEXT("Signing in securely via COYOTE-X-Cloud..."));
+  OwnerRequest(TEXT("/auth/v1/token?grant_type=password"),TEXT("POST"),FString(),OwnerJson(Data.ToSharedRef()),
+   [this,Gen,Email](int32 Code,const FString& Body){
+    if(Gen!=AccountSessionGeneration)return;
+    AccountBusy=false;
+    if(Code!=200){AccountMessage(TEXT("Login failed. Verify your email, password and email confirmation."));return;}
+    TSharedPtr<FJsonObject> Obj;
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Obj)||!Obj.IsValid()){
+     AccountMessage(TEXT("Invalid authentication response."));return;
+    }
+    FString Token,Uid;Obj->TryGetStringField(TEXT("access_token"),Token);
+    const TSharedPtr<FJsonObject>* User=nullptr;
+    if(Obj->TryGetObjectField(TEXT("user"),User)&&User&&User->IsValid())
+     (*User)->TryGetStringField(TEXT("id"),Uid);
+    if(Token.IsEmpty()||Uid.IsEmpty()){
+     AccountMessage(TEXT("Sign-in did not return a usable session."));return;
+    }
+    AccountAccessToken=Token;AccountUserId=Uid;AccountCurrentEmail=Email;
+    if(AccountDisplay.IsValid())AccountDisplay->SetText(FText::GetEmpty());
+    AccountReadProfile(Gen);
+    AccountReadOwner(Gen,Token,Uid);
+   });
+  return FReply::Handled();
+ }
+ FReply AccountSignup(){
+  if(AccountBusy){AccountMessage(TEXT("Another authentication request is running."));return FReply::Handled();}
+  const FString Email=AccountField(AccountEmail);
+  const FString Password=AccountPassword.IsValid()?AccountPassword->GetText().ToString():FString();
+  if(!Email.Contains(TEXT("@"))||Email.Len()>254||Password.Len()<8||Password.Len()>256){
+   AccountMessage(TEXT("Enter an email and a new password containing at least 8 characters."));return FReply::Handled();
+  }
+  if(FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(
+    TEXT("Create a free COYOTE X user account with this email? An email-confirmation message may be required. This never grants OWNER permissions.")))!=EAppReturnType::Yes)
+   return FReply::Handled();
+  AccountBusy=true;
+  const uint64 Gen=AccountSessionGeneration;
+  if(AccountPassword.IsValid())AccountPassword->SetText(FText::GetEmpty());
+  auto Data=MakeShared<FJsonObject>();Data->SetStringField(TEXT("email"),Email);Data->SetStringField(TEXT("password"),Password);
+  OwnerRequest(TEXT("/auth/v1/signup"),TEXT("POST"),FString(),OwnerJson(Data.ToSharedRef()),
+   [this,Gen](int32 Code,const FString& Body){
+    if(Gen!=AccountSessionGeneration)return;
+    AccountBusy=false;
+    if(Code!=200&&Code!=201){AccountMessage(TEXT("Registration failed. Check account/email settings and try again."));return;}
+    AccountMessage(TEXT("Sign-up request accepted. Check your email inbox for the confirmation link, then use LOGIN. New accounts are USER, never OWNER."));
+   });
+  return FReply::Handled();
+ }
+ FReply AccountSaveDisplay(){
+  if(AccountAccessToken.IsEmpty()||AccountUserId.IsEmpty()){
+   AccountMessage(TEXT("Log in before editing your profile."));return FReply::Handled();
+  }
+  const FString Nick=AccountField(AccountDisplay);
+  if(Nick.IsEmpty()||Nick.Len()>64){
+   AccountMessage(TEXT("Display name must contain 1–64 characters."));return FReply::Handled();
+  }
+  auto Data=MakeShared<FJsonObject>();
+  Data->SetStringField(TEXT("user_id"),AccountUserId);
+  Data->SetStringField(TEXT("display_name"),Nick);
+  const uint64 Gen=AccountSessionGeneration;
+  // Upsert uses the existing strict auth.uid()=user_id insert/update policies.
+  OwnerRequest(TEXT("/rest/v1/coyote_profiles?on_conflict=user_id&select=display_name"),TEXT("POST"),AccountAccessToken,OwnerJson(Data.ToSharedRef()),
+   [this,Gen](int32 Code,const FString& Body){
+    if(Gen!=AccountSessionGeneration)return;
+    if(Code>=200&&Code<300){
+     AccountMessage(TEXT("Profile saved. Only you can update it."));
+     AccountReadProfile(Gen);
+    }else AccountMessage(TEXT("Profile update failed. Verify email confirmation and database permissions."));
+   });
+  return FReply::Handled();
+ }
+ FReply AccountOwnerNavigate(){
+  if(!OwnerVerified||OwnerAccessToken.IsEmpty()){
+   AccountMessage(TEXT("OWNER HUB is locked. A verified owner must be authorized in the cloud database."));
+   return FReply::Handled();
+  }
+  SetPage(10);return FReply::Handled();
+ }
+ TSharedRef<SWidget> AccountPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("MY COYOTE X ACCOUNT"),TEXT("Free accounts for all users. Owner rights are validated separately on the server. No tokens are stored on disk."))];
+  auto PanelLogin=SNew(SVerticalBox);
+  PanelLogin->AddSlot().AutoHeight()[Label(TEXT("ACCOUNT ACCESS  /  SIGN UP OR SIGN IN"))];
+  PanelLogin->AddSlot().AutoHeight().Padding(0,9,0,7)
+   [SAssignNew(AccountRole,STextBlock).Text(FText::FromString(TEXT("GUEST  /  NOT SIGNED IN"))).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),21)).ColorAndOpacity(FLinearColor(.26f,.83f,1.f,1.f))];
+  PanelLogin->AddSlot().AutoHeight().Padding(0,0,0,8)
+   [SAssignNew(AccountEmail,SEditableTextBox).HintText(FText::FromString(TEXT("Email address")))];
+  PanelLogin->AddSlot().AutoHeight().Padding(0,0,0,11)
+   [SAssignNew(AccountPassword,SEditableTextBox).IsPassword(true).HintText(FText::FromString(TEXT("Password (8+ characters)")))];
+  auto Buttons=SNew(SHorizontalBox);
+  Buttons->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("LOGIN"),FOnClicked::CreateRaw(this,&FCoyoteX::AccountLogin))];
+  Buttons->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("CREATE FREE ACCOUNT"),FOnClicked::CreateRaw(this,&FCoyoteX::AccountSignup))];
+  Buttons->AddSlot().AutoWidth()[Ghost(TEXT("LOG OUT"),FOnClicked::CreateRaw(this,&FCoyoteX::AccountLogout))];
+  PanelLogin->AddSlot().AutoHeight()[Buttons];
+  PanelLogin->AddSlot().AutoHeight().Padding(0,13,0,0)
+   [SAssignNew(AccountStatus,STextBlock).Text(FText::FromString(TEXT("Create a USER account or log in. Email verification may be required."))).AutoWrapText(true).ColorAndOpacity(Muted())];
+  V->AddSlot().AutoHeight()[Panel(PanelLogin)];
+  auto Profile=SNew(SVerticalBox);
+  Profile->AddSlot().AutoHeight()[Label(TEXT("PROFILE  /  PERSONAL SETTINGS"))];
+  Profile->AddSlot().AutoHeight().Padding(0,11,0,8)[SAssignNew(AccountDisplay,SEditableTextBox).HintText(FText::FromString(TEXT("Display name (1–64 characters)")))];
+  Profile->AddSlot().AutoHeight().Padding(0,0,0,9)[SAssignNew(AccountProfileStatus,STextBlock)
+   .Text(FText::FromString(TEXT("Sign in to load your private profile."))).AutoWrapText(true).ColorAndOpacity(Muted())];
+  Profile->AddSlot().AutoHeight()[Ghost(TEXT("SAVE MY PROFILE"),FOnClicked::CreateRaw(this,&FCoyoteX::AccountSaveDisplay))];
+  V->AddSlot().AutoHeight().Padding(0,16,0,0)[Panel(Profile)];
+  auto Owner=SNew(SVerticalBox);
+  Owner->AddSlot().AutoHeight()[Label(TEXT("BUSINESS OWNER  /  RESTRICTED"))];
+  Owner->AddSlot().AutoHeight().Padding(0,9,0,12)[Text(TEXT("A signed-in user is not automatically an owner. OWNER HQ is unlocked only after the server confirms membership in cx_web_owners."),13,false,Muted())];
+  Owner->AddSlot().AutoHeight()[Action(TEXT("OPEN MY OWNER HUB"),FOnClicked::CreateRaw(this,&FCoyoteX::AccountOwnerNavigate))];
+  V->AddSlot().AutoHeight().Padding(0,16,0,0)[Panel(Owner)];
+  V->AddSlot().AutoHeight().Padding(0,14,0,0)[Text(TEXT("For your privacy, login ends when COYOTE X closes. Passwords and access tokens are never written into a launcher config file."),13,false,Muted())];
+  return V;
+ }
+
  TSharedRef<SWidget> OwnerPage(){
   auto V=SNew(SVerticalBox);
   V->AddSlot().AutoHeight()[PageHeader(TEXT("OWNER HQ  /  BUSINESS CONTROL"),TEXT("Private native controls for website, releases, donations, partner links and finance reports. Payments stay with approved providers."))];
@@ -1748,13 +1949,14 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.24f,.17f,.32f,.45f),10.f))
    .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.09f,.29f,.5f),10.f));
   const FString Version=ReadInstalledVersion();
-  const TCHAR* Tabs[]={TEXT("HOME"),TEXT("GAME LIBRARY"),TEXT("ENGINE HUB"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS"),TEXT("GTA 6 LAB"),TEXT("DIAGNOSTICS"),TEXT("STORE"),TEXT("OWNER HUB")};
- const int32 Order[]={0,1,9,2,7,8,10,3,4,5,6};
+  const TCHAR* Tabs[]={TEXT("HOME"),TEXT("GAME LIBRARY"),TEXT("ENGINE HUB"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS"),TEXT("GTA 6 LAB"),TEXT("DIAGNOSTICS"),TEXT("STORE"),TEXT("OWNER HUB"),TEXT("ACCOUNT")};
+ const int32 Order[]={0,1,9,2,7,8,11,10,3,4,5,6};
   auto Nav=SNew(SVerticalBox);
   Nav->AddSlot().AutoHeight().Padding(0,0,0,35)[Brand()];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,10)[Label(TEXT("WORKSPACE"))];
-  for(int32 J=0;J<UE_ARRAY_COUNT(Order);++J){const int32 I=Order[J];Nav->AddSlot().AutoHeight().Padding(0,3)[NavItem(Tabs[I],I)];}
-  Nav->AddSlot().FillHeight(1)[SNew(SSpacer)];
+  auto NavLinks=SNew(SVerticalBox);
+  for(int32 J=0;J<UE_ARRAY_COUNT(Order);++J){const int32 I=Order[J];NavLinks->AddSlot().AutoHeight().Padding(0,2)[NavItem(Tabs[I],I)];}
+  Nav->AddSlot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[NavLinks]];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,5)[Text(TEXT("●  LOCAL CORE ONLINE"),11,true,FLinearColor(.24f,.82f,1.f,1.f))];
  Nav->AddSlot().AutoHeight().Padding(5,0,0,8)[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(FLinearColor(.45f,.9f,.73f,1.f))];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,1)[Text(TEXT("LOCAL MODE / WINDOWS"),11,false,Muted())];
@@ -1770,6 +1972,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Switch->AddSlot(INDEX_NONE)[DiagnosticPage()];
   Switch->AddSlot(INDEX_NONE)[StorePage()];
   Switch->AddSlot(INDEX_NONE)[OwnerPage()];
+  Switch->AddSlot(INDEX_NONE)[AccountPage()];
   Switch->SetActiveWidgetIndex(0);
   Pages=Switch;
   auto Bar=SNew(SHorizontalBox);
