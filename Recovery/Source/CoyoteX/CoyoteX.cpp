@@ -1236,6 +1236,85 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   V->AddSlot().AutoHeight().Padding(0,13)[Panel(B)];
   return V;
  }
+ 
+ FString DiagnosticOverview() const {
+  const FString Dir=FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"),TEXT("Diagnostics"));
+  FString Report,Errors;
+  if(!FFileHelper::LoadFileToString(Report,*(Dir/TEXT("LatestReport.txt"))))
+   return TEXT("No audit report yet. Startup CMD audit begins after launch.\nRun CMD AUDIT, then REFRESH RESULTS.\n\nReports: ")+Dir;
+  FFileHelper::LoadFileToString(Errors,*(Dir/TEXT("LatestErrors.txt")));
+  TArray<FString> Lines;Report.ParseIntoArrayLines(Lines);
+  FString Preview=TEXT("LATEST SYSTEM REPORT\n");
+  for(int32 I=0;I<FMath::Min(Lines.Num(),15);++I)Preview+=Lines[I]+TEXT("\n");
+  Preview+=TEXT("\nWARNINGS / ERRORS\n");
+  Preview+=Errors.IsEmpty()?TEXT("No separate error log yet."):Errors.Left(1800);
+  Preview+=TEXT("\n\nFull logs: ")+Dir;
+  return Preview;
+ }
+ FReply RefreshDiagnosticOverview(){
+  if(DiagnosticContent.IsValid())DiagnosticContent->SetText(FText::FromString(DiagnosticOverview()));
+  Say(TEXT("Real CMD audit results reloaded."));
+  return FReply::Handled();
+ }
+ TSharedRef<SWidget> DiagnosticPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("DIAGNOSTICS"),TEXT("Automatic CMD checks, real report files and errors. No game execution in audits.")];
+  auto Actions=SNew(SHorizontalBox);
+  Actions->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("RUN CMD AUDIT"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
+  Actions->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("REFRESH RESULTS"),FOnClicked::CreateRaw(this,&FCoyoteX::RefreshDiagnosticOverview))];
+  Actions->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("OPEN REPORTS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Reports"));}))];
+  Actions->AddSlot().AutoWidth()[Ghost(TEXT("REPAIR ENGINES"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Install"));}))];
+  V->AddSlot().AutoHeight().Padding(0,0,0,18)[Actions];
+  auto Log=SNew(SVerticalBox);
+  Log->AddSlot().AutoHeight()[Label(TEXT("AUTO AUDIT  /  LATEST REPORT"))];
+  Log->AddSlot().AutoHeight().Padding(0,13,0,0)
+   [SAssignNew(DiagnosticContent,STextBlock).Text(FText::FromString(DiagnosticOverview()))
+    .AutoWrapText(true).Font(FCoreStyle::GetDefaultFontStyle("Regular",13)).ColorAndOpacity(Ink())];
+  V->AddSlot().AutoHeight()[Panel(Log)];
+  V->AddSlot().AutoHeight().Padding(0,15,0,0)[Text(TEXT("A PASS confirms only that specific health check, not game compatibility."),13,false,Muted())];
+  return V;
+ }
+ FString LastGtaPkg() const {
+  FString P;
+  const FString File=FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"),TEXT("GTA6LastPkg.txt"));
+  if(FFileHelper::LoadFileToString(P,*File)){P.TrimStartAndEndInline();if(!P.IsEmpty())return P;}
+  return TEXT("No GTA 6 PS5 package selected. Choose one using PREPARE.");
+ }
+ TSharedRef<SWidget> Gta6LabPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("GTA 6  /  PS5 LAB"),TEXT("Experimental preflight and user-confirmed first boot. Game compatibility is not established.")];
+  auto H=SNew(SVerticalBox);
+  H->AddSlot().AutoHeight()[Label(TEXT("PS5 LAB  /  CONTROL CENTER"))];
+  H->AddSlot().AutoHeight().Padding(0,10,0,8)[Heading(TEXT("PREPARE THE FIRST BOOT"),29)];
+  H->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(TEXT("Choose a complete, legitimately obtained PS5 PKG. Check package header, space, hardware and experimental emulators before any extraction."),14,false,Muted())];
+  H->AddSlot().AutoHeight().Padding(0,0,0,15)[Text(LastGtaPkg(),12,true,FLinearColor(.55f,.79f,1.f,1.f))];
+  auto Buttons=SNew(SHorizontalBox);
+  Buttons->AddSlot().AutoWidth().Padding(0,0,10,0)[Action(TEXT("01  PREPARE GTA 6"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("GTA6"));}))];
+  Buttons->AddSlot().AutoWidth().Padding(0,0,10,0)[Ghost(TEXT("02  FIRST BOOT PKG"),FOnClicked::CreateLambda([this](){return RunPs5Tool(TEXT("FirstBoot"));}))];
+  Buttons->AddSlot().AutoWidth()[Ghost(TEXT("GTA REPORTS"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Reports"));}))];
+  H->AddSlot().AutoHeight()[Buttons];
+  V->AddSlot().AutoHeight()[SNew(SBorder).BorderImage(&HeroBrush).Padding(24)[H]];
+  auto Steps=SNew(SHorizontalBox);
+  auto One=SNew(SVerticalBox);
+  One->AddSlot().AutoHeight()[Label(TEXT("01 / PKG INSPECTION"))];
+  One->AddSlot().AutoHeight().Padding(0,10)[Heading(TEXT("READ ONLY"),19)];
+  One->AddSlot().AutoHeight()[Text(TEXT("Header and disk checks do not establish authenticity, completeness or decryptability."),12,false,Muted())];
+  Steps->AddSlot().FillWidth(1).Padding(0,0,10,0)[Panel(One)];
+  auto Two=SNew(SVerticalBox);
+  Two->AddSlot().AutoHeight()[Label(TEXT("02 / PS5 ENGINE"))];
+  Two->AddSlot().AutoHeight().Padding(0,10)[Heading(TEXT("KYTYPLUS"),19)];
+  Two->AddSlot().AutoHeight()[Text(TEXT("Separate experimental parser. Encrypted or unsupported PKG content will stop the test."),12,false,Muted())];
+  Steps->AddSlot().FillWidth(1).Padding(0,0,10,0)[Panel(Two)];
+  auto Three=SNew(SVerticalBox);
+  Three->AddSlot().AutoHeight()[Label(TEXT("03 / DIAGNOSTIC BOOT"))];
+  Three->AddSlot().AutoHeight().Padding(0,10)[Heading(TEXT("OPT-IN"),19)];
+  Three->AddSlot().AutoHeight()[Text(TEXT("Extraction and boot require explicit confirmation and may be incompatible."),12,false,Muted())];
+  Steps->AddSlot().FillWidth(1)[Panel(Three)];
+  V->AddSlot().AutoHeight().Padding(0,17,0,12)[Steps];
+  V->AddSlot().AutoHeight()[Ghost(TEXT("RUN FULL SYSTEM AUDIT"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
+  return V;
+ }
+
  TSharedRef<SWidget> BuildDashboard(){
   CinematicButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.43f,.20f,.74f,1.f),10.f))
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.60f,.33f,.94f,1.f),10.f))
@@ -1265,6 +1344,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Switch->AddSlot(INDEX_NONE)[DownloadsPage()];
   Switch->AddSlot(INDEX_NONE)[UpdatesPage()];
   Switch->AddSlot(INDEX_NONE)[SettingsPage()];
+  Switch->AddSlot(INDEX_NONE)[Gta6LabPage()];
+  Switch->AddSlot(INDEX_NONE)[DiagnosticPage()];
   Switch->SetActiveWidgetIndex(0);
   Pages=Switch;
   auto Bar=SNew(SHorizontalBox);
