@@ -1620,9 +1620,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   const FString Donation=OwnerInput(OwnerDonation),Release=OwnerInput(OwnerRelease),
    Sha=OwnerInput(OwnerSha),Version=OwnerInput(OwnerVersion),
    Fan=OwnerInput(OwnerFan),GMG=OwnerInput(OwnerGmg);
-  const bool Donate=OwnerDonationOn.IsValid()&&OwnerDonationOn->IsChecked()==ECheckBoxState::Checked;
-  const bool Publish=OwnerReleaseOn.IsValid()&&OwnerReleaseOn->IsChecked()==ECheckBoxState::Checked;
-  const bool Affiliate=OwnerAffiliateOn.IsValid()&&OwnerAffiliateOn->IsChecked()==ECheckBoxState::Checked;
+  const bool Donate=OwnerDonationOn.IsValid()&&OwnerDonationOn->IsChecked();
+  const bool Publish=OwnerReleaseOn.IsValid()&&OwnerReleaseOn->IsChecked();
+  const bool Affiliate=OwnerAffiliateOn.IsValid()&&OwnerAffiliateOn->IsChecked();
   if(!OwnerValidUrl(Donation,{TEXT("ko-fi.com"),TEXT("www.ko-fi.com"),TEXT("paypal.me"),TEXT("www.paypal.me"),TEXT("paypal.com"),TEXT("www.paypal.com")})||
     !OwnerValidUrl(Release,{TEXT("github.com")},TEXT("kobyj609-hash/COYOTE-X-Update-/releases/download/"))||
     !OwnerValidUrl(Fan,{TEXT("fanatical.com"),TEXT("www.fanatical.com"),TEXT("awin1.com"),TEXT("www.awin1.com")})||
