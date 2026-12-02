@@ -228,6 +228,32 @@ class FCoyoteX : public IModuleInterface {
 #endif
  }
 
+
+ // GameShelf: legally distributable homebrew, verified upstream release files, user-owned game imports.
+ FReply RunGameShelf(const TCHAR* Mode){
+#if PLATFORM_WINDOWS
+  const FString App=FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA"));
+  const FString Script=FPaths::Combine(App,TEXT("COYOTE X"),TEXT("GameShelf"),TEXT("GameShelf.ps1"));
+  if(!FPaths::FileExists(Script)){
+    Say(TEXT("COYOTE GameShelf module not installed. Run the complete 7.1 installer."));
+    return FReply::Handled();
+  }
+  const FString M(Mode);
+  if(M!=TEXT("Catalog")&&M!=TEXT("Folder")&&M!=TEXT("Import")&&M!=TEXT("Audit")){
+    Say(TEXT("Unknown GameShelf action."));return FReply::Handled();
+  }
+  const FString Args=FString::Printf(TEXT("-STA -NoProfile -ExecutionPolicy Bypass -File \"%s\" -Action \"%s\""),*Script,Mode);
+  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,false,false,nullptr,0,*FPaths::GetPath(Script),nullptr,nullptr,nullptr);
+  if(H.IsValid()){
+    FPlatformProcess::CloseProc(H);
+    Say(TEXT("COYOTE GameShelf opened. Official-source homebrew only; local game imports stay under your control."));
+  }else Say(TEXT("GameShelf could not start. Check PowerShell, staging and diagnostics."));
+#else
+  Say(TEXT("GameShelf Windows integration only."));
+#endif
+  return FReply::Handled();
+ }
+
  FString PickPs5File(){
 #if PLATFORM_WINDOWS
   WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
@@ -1001,6 +1027,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   auto Buttons=SNew(SHorizontalBox);
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Action(TEXT("BROWSE GAME"),FOnClicked::CreateLambda([this](){return SelectGameFile();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD GAME"),FOnClicked::CreateRaw(this,&FCoyoteX::Browse))];
+  Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("GAME CATALOG"),FOnClicked::CreateLambda([this](){return RunGameShelf(TEXT("Catalog"));}))];
    Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD PS3 GAME"),FOnClicked::CreateLambda([this](){return AddPs3Game();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("SCAN FOLDER"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
   Inputs->AddSlot().AutoHeight()[Buttons];
@@ -1184,6 +1211,16 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   X->AddSlot().FillWidth(1)[XS];
   X->AddSlot().AutoWidth().VAlign(VAlign_Center)[Action(TEXT("OFFICIAL WEBSITE"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://xenia.jp/download/"));}))];
   V->AddSlot().AutoHeight()[Panel(X)];
+  auto Shelf=SNew(SVerticalBox);
+  Shelf->AddSlot().AutoHeight()[Label(TEXT("COYOTE GAME SHELF  /  VERIFIED HOMEBREW"))];
+  Shelf->AddSlot().AutoHeight().Padding(0,9,0,8)[Heading(TEXT("DISCOVER & DOWNLOAD"),26)];
+  Shelf->AddSlot().AutoHeight().Padding(0,0,0,13)[Text(TEXT("Browse legally redistributable homebrew releases from upstream authors. Verified SHA-256 download + local file import; not a BlueRoms commercial ROM mirror."),13,false,Muted())];
+  auto ShelfBtns=SNew(SHorizontalBox);
+  ShelfBtns->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("OPEN HOMEBREW CATALOG"),FOnClicked::CreateLambda([this](){return RunGameShelf(TEXT("Catalog"));}))];
+  ShelfBtns->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("MY DOWNLOADS"),FOnClicked::CreateLambda([this](){return RunGameShelf(TEXT("Folder"));}))];
+  ShelfBtns->AddSlot().AutoWidth()[Ghost(TEXT("IMPORT OWN GAME"),FOnClicked::CreateLambda([this](){return RunGameShelf(TEXT("Import"));}))];
+  Shelf->AddSlot().AutoHeight()[ShelfBtns];
+  V->AddSlot().AutoHeight().Padding(0,0,0,16)[Panel(Shelf)];
   auto R=SNew(SHorizontalBox);
   auto RS=SNew(SVerticalBox);
   RS->AddSlot().AutoHeight()[Heading(TEXT("RPCS3"),24)];
