@@ -275,6 +275,25 @@ class FCoyoteX : public IModuleInterface {
   return FReply::Handled();
  }
 
+
+ FReply BuyOfficialGame(const TCHAR* Sku){
+#if PLATFORM_WINDOWS
+  const FString Base=FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"));
+  const FString Script=FPaths::Combine(Base,TEXT("Store"),TEXT("Coyote-Store.ps1"));
+  if(!FPaths::FileExists(Script)){Say(TEXT("Store needs 8.0 install."));return FReply::Handled();}
+  const FString Id(Sku);
+  if(Id!=TEXT("fan-hogwarts-pc")&&Id!=TEXT("fan-gta-v-xbox")&&
+     Id!=TEXT("gmg-death-stranding-pc")&&Id!=TEXT("gmg-american-arcadia-pc")){
+    Say(TEXT("Unknown retail listing. No checkout opened."));return FReply::Handled();
+  }
+  const FString Args=FString::Printf(TEXT("-STA -NoProfile -ExecutionPolicy Bypass -File \"%s\" -Action Buy -Sku \"%s\""),*Script,*Id);
+  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,false,false,nullptr,0,*FPaths::GetPath(Script),nullptr,nullptr,nullptr);
+  if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("Official purchase handoff opened. Price and availability are confirmed by retailer. No transaction has been recorded."));}
+  else Say(TEXT("Store checkout bridge failed to start. No purchase was recorded."));
+#endif
+  return FReply::Handled();
+ }
+
  FString PickPs5File(){
 #if PLATFORM_WINDOWS
   WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
@@ -1404,6 +1423,26 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   GMG->AddSlot().AutoHeight()[Ghost(TEXT("VIEW PC GAMES"),FOnClicked::CreateLambda([this](){return RunStore(TEXT("Catalog"));}))];
   Stores->AddSlot().FillWidth(1)[Panel(GMG)];
   V->AddSlot().AutoHeight().Padding(0,17,0,0)[Stores];
+  auto Featured=SNew(SVerticalBox);
+  Featured->AddSlot().AutoHeight()[Label(TEXT("VERIFIED PRODUCT PAGES / PRICE AT RETAILER"))];
+  auto Grid=SNew(SHorizontalBox);
+  auto P1=SNew(SVerticalBox);
+  P1->AddSlot().AutoHeight()[Heading(TEXT("HOGWARTS LEGACY"),17)];
+  P1->AddSlot().AutoHeight().Padding(0,8,0,12)[Text(TEXT("PC / STEAM / FANATICAL"),11,true,Muted())];
+  P1->AddSlot().AutoHeight()[Action(TEXT("VIEW & BUY"),FOnClicked::CreateLambda([this](){return BuyOfficialGame(TEXT("fan-hogwarts-pc"));}))];
+  Grid->AddSlot().FillWidth(1).Padding(0,0,8,0)[Panel(P1)];
+  auto P2=SNew(SVerticalBox);
+  P2->AddSlot().AutoHeight()[Heading(TEXT("GTA V"),17)];
+  P2->AddSlot().AutoHeight().Padding(0,8,0,12)[Text(TEXT("XBOX SERIES X/S / FANATICAL"),11,true,Muted())];
+  P2->AddSlot().AutoHeight()[Action(TEXT("VIEW & BUY"),FOnClicked::CreateLambda([this](){return BuyOfficialGame(TEXT("fan-gta-v-xbox"));}))];
+  Grid->AddSlot().FillWidth(1).Padding(0,0,8,0)[Panel(P2)];
+  auto P3=SNew(SVerticalBox);
+  P3->AddSlot().AutoHeight()[Heading(TEXT("DEATH STRANDING"),17)];
+  P3->AddSlot().AutoHeight().Padding(0,8,0,12)[Text(TEXT("PC / GREEN MAN GAMING"),11,true,Muted())];
+  P3->AddSlot().AutoHeight()[Action(TEXT("VIEW & BUY"),FOnClicked::CreateLambda([this](){return BuyOfficialGame(TEXT("gmg-death-stranding-pc"));}))];
+  Grid->AddSlot().FillWidth(1)[Panel(P3)];
+  Featured->AddSlot().AutoHeight().Padding(0,10,0,0)[Grid];
+  V->AddSlot().AutoHeight().Padding(0,17,0,0)[Featured];
   auto Dis=SNew(SVerticalBox);
   Dis->AddSlot().AutoHeight()[Label(TEXT("CHECKOUT & PRIVACY"))];
   Dis->AddSlot().AutoHeight().Padding(0,9,0,13)[Text(TEXT("COYOTE X never handles payment cards, passwords or redemption keys. Affiliate links are OFF until configured; clicking BUY never proves a sale. Only imported partner transaction reports can show commission amounts."),13,false,Muted())];
