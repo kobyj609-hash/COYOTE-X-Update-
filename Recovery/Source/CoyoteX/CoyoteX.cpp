@@ -1258,7 +1258,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  }
  TSharedRef<SWidget> DiagnosticPage(){
   auto V=SNew(SVerticalBox);
-  V->AddSlot().AutoHeight()[PageHeader(TEXT("DIAGNOSTICS"),TEXT("Automatic CMD checks, real report files and errors. No game execution in audits.")];
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("DIAGNOSTICS"),TEXT("Automatic CMD checks, real report files and errors. No game execution in audits."))];
   auto Actions=SNew(SHorizontalBox);
   Actions->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("RUN CMD AUDIT"),FOnClicked::CreateLambda([this](){return RunEngineHub(TEXT("Audit"));}))];
   Actions->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("REFRESH RESULTS"),FOnClicked::CreateRaw(this,&FCoyoteX::RefreshDiagnosticOverview))];
@@ -1282,7 +1282,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
  }
  TSharedRef<SWidget> Gta6LabPage(){
   auto V=SNew(SVerticalBox);
-  V->AddSlot().AutoHeight()[PageHeader(TEXT("GTA 6  /  PS5 LAB"),TEXT("Experimental preflight and user-confirmed first boot. Game compatibility is not established.")];
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("GTA 6  /  PS5 LAB"),TEXT("Experimental preflight and user-confirmed first boot. Game compatibility is not established."))];
   auto H=SNew(SVerticalBox);
   H->AddSlot().AutoHeight()[Label(TEXT("PS5 LAB  /  CONTROL CENTER"))];
   H->AddSlot().AutoHeight().Padding(0,10,0,8)[Heading(TEXT("PREPARE THE FIRST BOOT"),29)];
