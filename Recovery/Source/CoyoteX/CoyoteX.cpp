@@ -33,6 +33,8 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Misc/DefaultValueHelper.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
@@ -932,7 +934,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    [SNew(SBox).WidthOverride(63).HeightOverride(63)[SNew(SCoyoteMark)]]
    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Wordmark];
  }
- void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<10){Page=I;Pages->SetActiveWidgetIndex(I);}}
+ void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<11{Page=I;Pages->SetActiveWidgetIndex(I);}}
  TSharedRef<SWidget> NavItem(const TCHAR* Name,int32 I){
   return SNew(SBorder).BorderImage(&NavBrush)
    .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.25f,.12f,.46f,1.f):FLinearColor(.035f,.030f,.080f,1.f));})
@@ -1451,6 +1453,290 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   return V;
  }
 
+
+ // OWNER HUB 9.0 — native Slate interface; no embedded external browser.
+ // Supabase publishable key is PUBLIC client configuration, not a service-role credential.
+ // Owner authorization is enforced by server-side RLS using cx_web_owners.
+ static FString OwnerCloud(){return TEXT("https://zxrokgzdgydeimmouiwn.supabase.co");}
+ static FString OwnerPublicKey(){return TEXT("sb_publishable_FD84iF2hJjPl4L61CuwnPQ_qXTjq_uh");}
+ FString OwnerAccessToken,OwnerUserId;
+ bool OwnerVerified=false;
+ TSharedPtr<STextBlock> OwnerMessage,OwnerLedgerView;
+ TSharedPtr<SEditableTextBox> OwnerEmail,OwnerPassword,OwnerDonation,OwnerRelease,
+  OwnerSha,OwnerVersion,OwnerFan,OwnerGmg,OwnerPartner,OwnerAmount,OwnerCurrency,
+  OwnerEvent,OwnerReference;
+ TSharedPtr<SCheckBox> OwnerDonationOn,OwnerReleaseOn,OwnerAffiliateOn;
+ void OwnerNote(const FString& S){
+  if(OwnerMessage.IsValid())OwnerMessage->SetText(FText::FromString(S));
+ }
+ void OwnerRequest(const FString& Endpoint,const FString& Verb,const FString& Token,const FString& Payload,
+   TFunction<void(int32,const FString&)> Callback){
+  auto Request=FHttpModule::Get().CreateRequest();
+  Request->SetURL(OwnerCloud()+Endpoint);
+  Request->SetVerb(Verb);
+  Request->SetHeader(TEXT("apikey"),OwnerPublicKey());
+  if(!Token.IsEmpty())Request->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+Token);
+  Request->SetHeader(TEXT("Accept"),TEXT("application/json"));
+  if(Verb==TEXT("POST")||Verb==TEXT("PATCH")){
+   Request->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
+   Request->SetContentAsString(Payload);
+  }
+  Request->SetTimeout(20.f);
+  auto Fn=MakeShared<TFunction<void(int32,const FString&)>>(MoveTemp(Callback));
+  Request->OnProcessRequestComplete().BindLambda([Fn](FHttpRequestPtr, FHttpResponsePtr Response,bool Ok){
+   const int32 Code=(Ok&&Response.IsValid())?Response->GetResponseCode():0;
+   const FString Data=(Ok&&Response.IsValid())?Response->GetContentAsString():FString();
+   AsyncTask(ENamedThreads::GameThread,[Fn,Code,Data](){(*Fn)(Code,Data);});
+  });
+  if(!Request->ProcessRequest()){
+   AsyncTask(ENamedThreads::GameThread,[Fn](){(*Fn)(0,FString());});
+  }
+ }
+ static FString OwnerJson(const TSharedRef<FJsonObject>& J){
+  FString S;auto W=TJsonWriterFactory<>::Create(&S);FJsonSerializer::Serialize(J,W);return S;
+ }
+ static bool OwnerValidUrl(const FString& In,const TArray<FString>& Hosts,const FString& RequiredPath=FString()){
+  FString S=In.TrimStartAndEnd();
+  if(S.IsEmpty())return true; // Blank values are encoded as JSON null.
+  if(!S.StartsWith(TEXT("https://"),ESearchCase::IgnoreCase)||S.Contains(TEXT("\""))||S.Contains(TEXT("\\"))||S.Contains(TEXT(" "))||S.Contains(TEXT("@"))||S.Contains(TEXT("#")))return false;
+  const FString Rest=S.Mid(8);
+  FString Host,Tail;
+  if(!Rest.Split(TEXT("/"),&Host,&Tail))return false;
+  Host=Host.ToLower();
+  if(!Hosts.Contains(Host))return false;
+  return RequiredPath.IsEmpty()||Tail.StartsWith(RequiredPath,ESearchCase::CaseSensitive);
+ }
+ static bool OwnerValidSha(const FString& Sha){
+  if(Sha.Len()!=64)return false;
+  for(TCHAR C:Sha)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')||(C>='A'&&C<='F')))return false;
+  return true;
+ }
+ FString OwnerInput(const TSharedPtr<SEditableTextBox>& Field) const {
+  FString V=Field.IsValid()?Field->GetText().ToString():FString();
+  V.TrimStartAndEndInline();return V;
+ }
+ void OwnerPut(TSharedPtr<SEditableTextBox>& Field,const FString& Value){
+  if(Field.IsValid())Field->SetText(FText::FromString(Value));
+ }
+ static FString OwnerNullable(const FString& S){return S;}
+ void OwnerClear(){
+  OwnerAccessToken.Empty();OwnerUserId.Empty();OwnerVerified=false;
+  for(auto F:{OwnerDonation,OwnerRelease,OwnerSha,OwnerVersion,OwnerFan,OwnerGmg}){
+   if(F.IsValid())F->SetText(FText::GetEmpty());
+  }
+  for(auto Box:{OwnerDonationOn,OwnerReleaseOn,OwnerAffiliateOn})if(Box.IsValid())Box->SetIsChecked(ECheckBoxState::Unchecked);
+  if(OwnerPassword.IsValid())OwnerPassword->SetText(FText::GetEmpty());
+  if(OwnerLedgerView.IsValid())OwnerLedgerView->SetText(FText::FromString(TEXT("No owner ledger loaded. Login required.")));
+ }
+ FReply OwnerLogout(){OwnerClear();OwnerNote(TEXT("Signed out locally. Your access token was not saved to disk."));return FReply::Handled();}
+ FReply OwnerLogin(){
+  if(OwnerVerified){OwnerNote(TEXT("You are already signed in as an authorized owner."));return FReply::Handled();}
+  FString Email=OwnerInput(OwnerEmail);
+  const FString Password=OwnerInput(OwnerPassword);
+  if(!Email.Contains(TEXT("@"))||Password.IsEmpty()||Email.Len()>254){
+   OwnerNote(TEXT("Enter your existing Supabase owner email and password."));return FReply::Handled();
+  }
+  auto Json=MakeShared<FJsonObject>();
+  Json->SetStringField(TEXT("email"),Email);
+  Json->SetStringField(TEXT("password"),Password);
+  if(OwnerPassword.IsValid())OwnerPassword->SetText(FText::GetEmpty());
+  OwnerNote(TEXT("Checking identity and owner authorization..."));
+  OwnerRequest(TEXT("/auth/v1/token?grant_type=password"),TEXT("POST"),FString(),OwnerJson(Json.ToSharedRef()),
+  [this](int32 Code,const FString& Body){
+   if(Code!=200){OwnerNote(TEXT("Sign-in failed. Check your Supabase credentials and account verification."));return;}
+   TSharedPtr<FJsonObject> J;const auto Reader=TJsonReaderFactory<>::Create(Body);
+   if(!FJsonSerializer::Deserialize(Reader,J)||!J.IsValid()){OwnerNote(TEXT("Invalid login response."));return;}
+   FString Token,Uid;
+   J->TryGetStringField(TEXT("access_token"),Token);
+   const TSharedPtr<FJsonObject>* User=nullptr;
+   if(J->TryGetObjectField(TEXT("user"),User)&&User&&User->IsValid())(*User)->TryGetStringField(TEXT("id"),Uid);
+   if(Token.IsEmpty()||Uid.IsEmpty()){OwnerNote(TEXT("Login response missing authorization details."));return;}
+   OwnerRequest(TEXT("/rest/v1/cx_web_owners?select=user_id&user_id=eq.")+Uid,TEXT("GET"),Token,FString(),
+   [this,Token,Uid](int32 OwnerCode,const FString& Result){
+    TArray<TSharedPtr<FJsonValue>> Entries;
+    const bool Parsed=FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Result),Entries);
+    if(OwnerCode!=200||!Parsed||Entries.Num()!=1){OwnerClear();OwnerNote(TEXT("Access denied: authenticated account has NOT been approved as COYOTE X owner. Use Supabase Dashboard > Authentication to verify your UUID."));return;}
+    OwnerAccessToken=Token;OwnerUserId=Uid;OwnerVerified=true;
+    OwnerNote(TEXT("OWNER VERIFIED via Supabase RLS. Settings and finance controls are now unlocked."));
+    OwnerRefresh();
+   });
+  });
+  return FReply::Handled();
+ }
+ void OwnerRefresh(){
+  if(!OwnerVerified||OwnerAccessToken.IsEmpty())return;
+  OwnerRequest(TEXT("/rest/v1/cx_web_settings?select=donation_url,donation_enabled,release_url,release_sha256,release_version,release_enabled,fanatical_affiliate_url,gmg_affiliate_url,affiliate_enabled&id=eq.1"),TEXT("GET"),OwnerAccessToken,FString(),
+   [this](int32 Code,const FString& Body){
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    if(Code!=200||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Rows)||Rows.Num()!=1){
+     OwnerNote(TEXT("Could not read website settings; verify owner policy and internet."));return;
+    }
+    auto J=Rows[0]->AsObject();
+    if(!J.IsValid())return;
+    auto Field=[J](const TCHAR* Key)->FString {FString S;J->TryGetStringField(Key,S);return S;};
+    OwnerPut(OwnerDonation,Field(TEXT("donation_url")));
+    OwnerPut(OwnerRelease,Field(TEXT("release_url")));
+    OwnerPut(OwnerSha,Field(TEXT("release_sha256")));
+    OwnerPut(OwnerVersion,Field(TEXT("release_version")));
+    OwnerPut(OwnerFan,Field(TEXT("fanatical_affiliate_url")));
+    OwnerPut(OwnerGmg,Field(TEXT("gmg_affiliate_url")));
+    if(OwnerDonationOn.IsValid())OwnerDonationOn->SetIsChecked(J->GetBoolField(TEXT("donation_enabled"))?ECheckBoxState::Checked:ECheckBoxState::Unchecked);
+    if(OwnerReleaseOn.IsValid())OwnerReleaseOn->SetIsChecked(J->GetBoolField(TEXT("release_enabled"))?ECheckBoxState::Checked:ECheckBoxState::Unchecked);
+    if(OwnerAffiliateOn.IsValid())OwnerAffiliateOn->SetIsChecked(J->GetBoolField(TEXT("affiliate_enabled"))?ECheckBoxState::Checked:ECheckBoxState::Unchecked);
+    OwnerNote(TEXT("Public website settings synchronized from COYOTE-X-Cloud."));
+   });
+  OwnerRequest(TEXT("/rest/v1/cx_web_ledger?select=partner,commission_amount,currency,verification,occurred_at&order=occurred_at.desc&limit=30"),TEXT("GET"),OwnerAccessToken,FString(),
+   [this](int32 Code,const FString& Body){
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    if(Code!=200||!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Rows)){
+     if(OwnerLedgerView.IsValid())OwnerLedgerView->SetText(FText::FromString(TEXT("Financial reports could not be loaded.")));
+     return;
+    }
+    FString TextReport=FString::Printf(TEXT("REPORT ENTRIES: %d  |  NO CONFIRMED PAYOUTS\n"),Rows.Num());
+    for(const auto& Entry:Rows){
+     auto J=Entry.IsValid()?Entry->AsObject():nullptr;if(!J.IsValid())continue;
+     FString Partner,Curr,Date;
+     J->TryGetStringField(TEXT("partner"),Partner);
+     J->TryGetStringField(TEXT("currency"),Curr);
+     J->TryGetStringField(TEXT("occurred_at"),Date);
+     double Amount=0;J->TryGetNumberField(TEXT("commission_amount"),Amount);
+     TextReport+=FString::Printf(TEXT("%s  |  %s  |  %.2f %s  |  UNVERIFIED IMPORT\n"),*Date.Left(10),*Partner,Amount,*Curr);
+    }
+    if(Rows.Num()==0)TextReport+=TEXT("No financial reports yet. The launcher has no payout balance.");
+    if(OwnerLedgerView.IsValid())OwnerLedgerView->SetText(FText::FromString(TextReport.Left(5000)));
+   });
+ }
+ FReply OwnerReload(){if(!OwnerVerified){OwnerNote(TEXT("Owner login required."));return FReply::Handled();}OwnerRefresh();return FReply::Handled();}
+ FReply OwnerSave(){
+  if(!OwnerVerified||OwnerAccessToken.IsEmpty()){OwnerNote(TEXT("Unauthorized. Sign in as the approved owner."));return FReply::Handled();}
+  const FString Donation=OwnerInput(OwnerDonation),Release=OwnerInput(OwnerRelease),
+   Sha=OwnerInput(OwnerSha),Version=OwnerInput(OwnerVersion),
+   Fan=OwnerInput(OwnerFan),GMG=OwnerInput(OwnerGmg);
+  const bool Donate=OwnerDonationOn.IsValid()&&OwnerDonationOn->IsChecked()==ECheckBoxState::Checked;
+  const bool Publish=OwnerReleaseOn.IsValid()&&OwnerReleaseOn->IsChecked()==ECheckBoxState::Checked;
+  const bool Affiliate=OwnerAffiliateOn.IsValid()&&OwnerAffiliateOn->IsChecked()==ECheckBoxState::Checked;
+  if(!OwnerValidUrl(Donation,{TEXT("ko-fi.com"),TEXT("www.ko-fi.com"),TEXT("paypal.me"),TEXT("www.paypal.me"),TEXT("paypal.com"),TEXT("www.paypal.com")})||
+    !OwnerValidUrl(Release,{TEXT("github.com")},TEXT("kobyj609-hash/COYOTE-X-Update-/releases/download/"))||
+    !OwnerValidUrl(Fan,{TEXT("fanatical.com"),TEXT("www.fanatical.com"),TEXT("awin1.com"),TEXT("www.awin1.com")})||
+    !OwnerValidUrl(GMG,{TEXT("greenmangaming.com"),TEXT("www.greenmangaming.com")})){
+    OwnerNote(TEXT("URL rejected. Use only approved HTTPS donation, GitHub Release or retailer links."));return FReply::Handled();
+  }
+  if(!Sha.IsEmpty()&&!OwnerValidSha(Sha)){OwnerNote(TEXT("SHA-256 must be exactly 64 hexadecimal characters."));return FReply::Handled();}
+  if((Donate&&Donation.IsEmpty())||(Publish&&(Release.IsEmpty()||Sha.IsEmpty()||Version.IsEmpty()))||
+     (Affiliate&&Fan.IsEmpty()&&GMG.IsEmpty())){
+    OwnerNote(TEXT("Cannot enable a feature with missing provider, approved partner or verified release details."));return FReply::Handled();
+  }
+  if(Publish&&FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(TEXT("Publish this installer on your public website? You must have tested it in Windows and independently verified SHA-256.")))!=EAppReturnType::Yes){
+   OwnerNote(TEXT("Publishing cancelled by owner."));return FReply::Handled();
+  }
+  auto J=MakeShared<FJsonObject>();
+  auto NullOrString=[J](const TCHAR* K,const FString& V){
+   if(V.IsEmpty())J->SetField(K,MakeShared<FJsonValueNull>());
+   else J->SetStringField(K,V);
+  };
+  NullOrString(TEXT("donation_url"),Donation);
+  NullOrString(TEXT("release_url"),Release);
+  NullOrString(TEXT("release_sha256"),Sha);
+  NullOrString(TEXT("release_version"),Version);
+  NullOrString(TEXT("fanatical_affiliate_url"),Fan);
+  NullOrString(TEXT("gmg_affiliate_url"),GMG);
+  J->SetBoolField(TEXT("donation_enabled"),Donate);
+  J->SetBoolField(TEXT("release_enabled"),Publish);
+  J->SetBoolField(TEXT("affiliate_enabled"),Affiliate);
+  OwnerNote(TEXT("Saving verified owner configuration to the cloud..."));
+  OwnerRequest(TEXT("/rest/v1/cx_web_settings?id=eq.1&select=id"),TEXT("PATCH"),OwnerAccessToken,OwnerJson(J.ToSharedRef()),
+   [this](int32 Code,const FString& Body){
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    if(Code>=200&&Code<300&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Rows)&&Rows.Num()==1)
+     OwnerNote(TEXT("SAVED: COYOTE-X-Cloud accepted owner settings. The public site will read the new values."));
+    else OwnerNote(TEXT("SAVE FAILED. Check approved account, link constraints and connectivity. No changes confirmed."));
+   });
+  return FReply::Handled();
+ }
+ FReply OwnerAddReport(){
+  if(!OwnerVerified){OwnerNote(TEXT("Owner login required."));return FReply::Handled();}
+  const FString Partner=OwnerInput(OwnerPartner),AmountText=OwnerInput(OwnerAmount),
+   Currency=OwnerInput(OwnerCurrency).ToUpper(),Event=OwnerInput(OwnerEvent),
+   Reference=OwnerInput(OwnerReference);
+  double Amount=0;
+  if(Partner.Len()<2||Partner.Len()>96||!FDefaultValueHelper::ParseDouble(AmountText,Amount)||
+     !FMath::IsFinite(Amount)||Amount<0||Amount>1000000000||Currency.Len()!=3||
+     !(Event==TEXT("affiliate_import")||Event==TEXT("donation_import")||Event==TEXT("software_sale_import"))){
+    OwnerNote(TEXT("Invalid report. Use partner, non-negative numeric amount, 3-letter currency and approved event type."));return FReply::Handled();
+  }
+  for(TCHAR C:Currency)if(C<'A'||C>'Z'){OwnerNote(TEXT("Invalid ISO currency code."));return FReply::Handled();}
+  if(FMessageDialog::Open(EAppMsgType::YesNo,FText::FromString(TEXT("Import this MANUAL UNVERIFIED report? It is NOT proof that money was paid out.")))!=EAppReturnType::Yes)return FReply::Handled();
+  auto J=MakeShared<FJsonObject>();
+  J->SetStringField(TEXT("partner"),Partner);
+  J->SetNumberField(TEXT("commission_amount"),Amount);
+  J->SetStringField(TEXT("currency"),Currency);
+  J->SetStringField(TEXT("event_type"),Event);
+  J->SetStringField(TEXT("occurred_at"),FDateTime::UtcNow().ToIso8601());
+  J->SetStringField(TEXT("verification"),TEXT("UNVERIFIED_MANUAL_IMPORT"));
+  if(!Reference.IsEmpty())J->SetStringField(TEXT("external_reference"),Reference.Left(120));
+  OwnerRequest(TEXT("/rest/v1/cx_web_ledger?select=id"),TEXT("POST"),OwnerAccessToken,OwnerJson(J.ToSharedRef()),
+   [this](int32 Code,const FString& Body){
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    if(Code>=200&&Code<300&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body),Rows)&&Rows.Num()==1){
+     OwnerNote(TEXT("UNVERIFIED report saved. Do not count as paid revenue."));OwnerRefresh();
+    }else OwnerNote(TEXT("Report import rejected. It is not recorded as paid revenue."));
+   });
+  return FReply::Handled();
+ }
+ TSharedRef<SWidget> OwnerPage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("OWNER HQ  /  BUSINESS CONTROL"),TEXT("Private native controls for website, releases, donations, partner links and finance reports. Payments stay with approved providers."))];
+  auto Auth=SNew(SVerticalBox);
+  Auth->AddSlot().AutoHeight()[Label(TEXT("PRIVATE COYOTE-X-CLOUD AUTHENTICATION"))];
+  Auth->AddSlot().AutoHeight().Padding(0,9,0,9)[Text(TEXT("Only an existing Supabase Auth user explicitly listed in cx_web_owners can manage this portal. No user can self-promote to owner."),12,false,Muted())];
+  auto Login=SNew(SHorizontalBox);
+  Login->AddSlot().FillWidth(1).Padding(0,0,8,0)[SAssignNew(OwnerEmail,SEditableTextBox).HintText(FText::FromString(TEXT("Owner email")))];
+  Login->AddSlot().FillWidth(1).Padding(0,0,8,0)[SAssignNew(OwnerPassword,SEditableTextBox).IsPassword(true).HintText(FText::FromString(TEXT("Password (not saved)")))];
+  Login->AddSlot().AutoWidth().Padding(0,0,8,0)[Action(TEXT("OWNER LOGIN"),FOnClicked::CreateRaw(this,&FCoyoteX::OwnerLogin))];
+  Login->AddSlot().AutoWidth()[Ghost(TEXT("LOG OUT"),FOnClicked::CreateRaw(this,&FCoyoteX::OwnerLogout))];
+  Auth->AddSlot().AutoHeight()[Login];
+  Auth->AddSlot().AutoHeight().Padding(0,12,0,0)[SAssignNew(OwnerMessage,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Not signed in. Cloud controls locked; private token is never stored."))).ColorAndOpacity(FLinearColor(.25f,.82f,1.f,1.f))];
+  V->AddSlot().AutoHeight()[Panel(Auth)];
+
+  auto LinkSettings=SNew(SVerticalBox);
+  LinkSettings->AddSlot().AutoHeight()[Label(TEXT("WEBSITE CONFIGURATION / LIVE DATABASE"))];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,10)[Text(TEXT("DONATION URL: verified Ko-fi or PayPal page"),12,true,Muted())];
+  LinkSettings->AddSlot().AutoHeight()[SAssignNew(OwnerDonation,SEditableTextBox).HintText(FText::FromString(TEXT("https://ko-fi.com/youraccount")))];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,9,0,12)[SAssignNew(OwnerDonationOn,SCheckBox)[Text(TEXT("Enable donation link"),12)]];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,0,0,7)[Text(TEXT("PUBLIC WINDOWS RELEASE: only SHA-256-tested GitHub release assets"),12,true,Muted())];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,0,0,7)[SAssignNew(OwnerRelease,SEditableTextBox).HintText(FText::FromString(TEXT("https://github.com/.../releases/download/...")))];
+  auto ReleaseFields=SNew(SHorizontalBox);
+  ReleaseFields->AddSlot().FillWidth(3).Padding(0,0,8,0)[SAssignNew(OwnerSha,SEditableTextBox).HintText(FText::FromString(TEXT("SHA-256 (64 hex)")))];
+  ReleaseFields->AddSlot().FillWidth(1)[SAssignNew(OwnerVersion,SEditableTextBox).HintText(FText::FromString(TEXT("Version e.g. 9.0")))];
+  LinkSettings->AddSlot().AutoHeight()[ReleaseFields];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,9,0,12)[SAssignNew(OwnerReleaseOn,SCheckBox)[Text(TEXT("Publish verified Windows installer"),12)]];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,0,0,7)[Text(TEXT("APPROVED AFFILIATE LINKS / NO AUTHORIZED PARTNER YET"),12,true,Muted())];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,0,0,7)[SAssignNew(OwnerFan,SEditableTextBox).HintText(FText::FromString(TEXT("Fanatical / approved Awin HTTPS link")))];
+  LinkSettings->AddSlot().AutoHeight()[SAssignNew(OwnerGmg,SEditableTextBox).HintText(FText::FromString(TEXT("Approved Green Man Gaming URL")))];
+  LinkSettings->AddSlot().AutoHeight().Padding(0,9,0,12)[SAssignNew(OwnerAffiliateOn,SCheckBox)[Text(TEXT("Enable partner links after approval"),12)]];
+  auto Btn=SNew(SHorizontalBox);
+  Btn->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("SAVE WEBSITE / DONATIONS / LINKS"),FOnClicked::CreateRaw(this,&FCoyoteX::OwnerSave))];
+  Btn->AddSlot().AutoWidth()[Ghost(TEXT("REFRESH FROM CLOUD"),FOnClicked::CreateRaw(this,&FCoyoteX::OwnerReload))];
+  LinkSettings->AddSlot().AutoHeight()[Btn];
+  V->AddSlot().AutoHeight().Padding(0,16,0,0)[Panel(LinkSettings)];
+
+  auto Finance=SNew(SVerticalBox);
+  Finance->AddSlot().AutoHeight()[Label(TEXT("OWNER FINANCE REPORTS / NOT A WALLET"))];
+  Finance->AddSlot().AutoHeight().Padding(0,9,0,12)[Text(TEXT("Manual data cannot verify a sale, donation or payout. Partner and payment-provider confirmations need official webhook/API integrations."),13,false,Muted())];
+  Finance->AddSlot().AutoHeight()[SAssignNew(OwnerLedgerView,STextBlock).AutoWrapText(true).Text(FText::FromString(TEXT("Sign in as the owner to load financial reports."))).ColorAndOpacity(Ink())];
+  auto LedgerInputs=SNew(SHorizontalBox);
+  LedgerInputs->AddSlot().FillWidth(2).Padding(0,0,8,0)[SAssignNew(OwnerPartner,SEditableTextBox).HintText(FText::FromString(TEXT("Partner e.g. Fanatical")))];
+  LedgerInputs->AddSlot().FillWidth(1).Padding(0,0,8,0)[SAssignNew(OwnerAmount,SEditableTextBox).HintText(FText::FromString(TEXT("Amount")))];
+  LedgerInputs->AddSlot().FillWidth(1).Padding(0,0,8,0)[SAssignNew(OwnerCurrency,SEditableTextBox).Text(FText::FromString(TEXT("EUR")))];
+  LedgerInputs->AddSlot().FillWidth(2)[SAssignNew(OwnerEvent,SEditableTextBox).Text(FText::FromString(TEXT("affiliate_import")))];
+  Finance->AddSlot().AutoHeight().Padding(0,13,0,9)[LedgerInputs];
+  Finance->AddSlot().AutoHeight().Padding(0,0,0,9)[SAssignNew(OwnerReference,SEditableTextBox).HintText(FText::FromString(TEXT("External reference (optional)")))];
+  Finance->AddSlot().AutoHeight()[Ghost(TEXT("IMPORT UNVERIFIED FINANCE REPORT"),FOnClicked::CreateRaw(this,&FCoyoteX::OwnerAddReport))];
+  V->AddSlot().AutoHeight().Padding(0,16,0,0)[Panel(Finance)];
+  V->AddSlot().AutoHeight().Padding(0,12,0,16)[Text(TEXT("FIRST SETUP: Create your own Supabase Auth account, then authorize its UUID once in cx_web_owners through Supabase Dashboard. No owner access is assigned automatically."),13,false,Muted())];
+  return V;
+ }
+
  TSharedRef<SWidget> BuildDashboard(){
   CinematicButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.43f,.20f,.74f,1.f),10.f))
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.60f,.33f,.94f,1.f),10.f))
@@ -1462,8 +1748,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.24f,.17f,.32f,.45f),10.f))
    .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.09f,.29f,.5f),10.f));
   const FString Version=ReadInstalledVersion();
-  const TCHAR* Tabs[]={TEXT("HOME"),TEXT("GAME LIBRARY"),TEXT("ENGINE HUB"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS"),TEXT("GTA 6 LAB"),TEXT("DIAGNOSTICS"),TEXT("STORE")};
- const int32 Order[]={0,1,9,2,7,8,3,4,5,6};
+  const TCHAR* Tabs[]={TEXT("HOME"),TEXT("GAME LIBRARY"),TEXT("ENGINE HUB"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS"),TEXT("GTA 6 LAB"),TEXT("DIAGNOSTICS"),TEXT("STORE"),TEXT("OWNER HUB")};
+ const int32 Order[]={0,1,9,2,7,8,10,3,4,5,6};
   auto Nav=SNew(SVerticalBox);
   Nav->AddSlot().AutoHeight().Padding(0,0,0,35)[Brand()];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,10)[Label(TEXT("WORKSPACE"))];
@@ -1483,6 +1769,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Switch->AddSlot(INDEX_NONE)[Gta6LabPage()];
   Switch->AddSlot(INDEX_NONE)[DiagnosticPage()];
   Switch->AddSlot(INDEX_NONE)[StorePage()];
+  Switch->AddSlot(INDEX_NONE)[OwnerPage()];
   Switch->SetActiveWidgetIndex(0);
   Pages=Switch;
   auto Bar=SNew(SHorizontalBox);
