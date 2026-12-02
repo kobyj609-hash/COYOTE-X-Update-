@@ -934,7 +934,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    [SNew(SBox).WidthOverride(63).HeightOverride(63)[SNew(SCoyoteMark)]]
    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Wordmark];
  }
- void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<11{Page=I;Pages->SetActiveWidgetIndex(I);}}
+ void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<11){Page=I;Pages->SetActiveWidgetIndex(I);}}
  TSharedRef<SWidget> NavItem(const TCHAR* Name,int32 I){
   return SNew(SBorder).BorderImage(&NavBrush)
    .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.25f,.12f,.46f,1.f):FLinearColor(.035f,.030f,.080f,1.f));})
