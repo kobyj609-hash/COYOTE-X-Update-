@@ -254,6 +254,27 @@ class FCoyoteX : public IModuleInterface {
   return FReply::Handled();
  }
 
+
+ // Official retailer sales are completed outside COYOTE X.
+ // Affiliate attribution is disabled until user supplies authorized partner links.
+ FReply RunStore(const TCHAR* Mode){
+#if PLATFORM_WINDOWS
+  const FString Base=FPaths::Combine(FPlatformMisc::GetEnvironmentVariable(TEXT("LOCALAPPDATA")),TEXT("COYOTE X"));
+  const FString Script=FPaths::Combine(Base,TEXT("Store"),TEXT("Coyote-Store.ps1"));
+  if(!FPaths::FileExists(Script)){Say(TEXT("COYOTE STORE tools missing. Install COYOTE X 8.0 all-in-one kit."));return FReply::Handled();}
+  const FString M(Mode);
+  if(M!=TEXT("Catalog")&&M!=TEXT("Setup")&&M!=TEXT("Earnings")&&M!=TEXT("Audit")){Say(TEXT("Unknown STORE action."));return FReply::Handled();}
+  if(Script.Contains(TEXT("\"")))return FReply::Handled();
+  const FString Args=FString::Printf(TEXT("-STA -NoProfile -ExecutionPolicy Bypass -File \"%s\" -Action \"%s\""),*Script,Mode);
+  auto H=FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"),*Args,true,false,false,nullptr,0,*FPaths::GetPath(Script),nullptr,nullptr,nullptr);
+  if(H.IsValid()){FPlatformProcess::CloseProc(H);Say(TEXT("COYOTE STORE launched. Purchases use official sites; partner approval required for commissions."));}
+  else Say(TEXT("COYOTE STORE did not launch. Inspect Windows PowerShell and diagnostics."));
+#else
+  Say(TEXT("COYOTE STORE is Windows-only."));
+#endif
+  return FReply::Handled();
+ }
+
  FString PickPs5File(){
 #if PLATFORM_WINDOWS
   WCHAR Buffer[32768]={}; OPENFILENAMEW D={};
@@ -892,7 +913,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    [SNew(SBox).WidthOverride(63).HeightOverride(63)[SNew(SCoyoteMark)]]
    +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Wordmark];
  }
- void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<9){Page=I;Pages->SetActiveWidgetIndex(I);}}
+ void SetPage(int32 I){if(Pages.IsValid()&&I>=0&&I<10){Page=I;Pages->SetActiveWidgetIndex(I);}}
  TSharedRef<SWidget> NavItem(const TCHAR* Name,int32 I){
   return SNew(SBorder).BorderImage(&NavBrush)
    .BorderBackgroundColor_Lambda([this,I](){return FSlateColor(Page==I?FLinearColor(.25f,.12f,.46f,1.f):FLinearColor(.035f,.030f,.080f,1.f));})
@@ -930,6 +951,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Tabs->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("MY LIBRARY"),FOnClicked::CreateLambda([this](){SetPage(1);return FReply::Handled();}))];
   Tabs->AddSlot().AutoWidth()[Ghost(TEXT("SYSTEM"),FOnClicked::CreateLambda([this](){SetPage(3);return FReply::Handled();}))];
   Tabs->AddSlot().AutoWidth().Padding(9,0,0,0)[Ghost(TEXT("GTA 6 LAB"),FOnClicked::CreateLambda([this](){SetPage(7);return FReply::Handled();}))];
+  Tabs->AddSlot().AutoWidth().Padding(9,0,0,0)[Ghost(TEXT("STORE"),FOnClicked::CreateLambda([this](){SetPage(9);return FReply::Handled();}))];
   Home->AddSlot().AutoHeight().Padding(0,0,0,19)[Tabs];
 
   auto HeroCopy=SNew(SVerticalBox);
@@ -1028,6 +1050,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Action(TEXT("BROWSE GAME"),FOnClicked::CreateLambda([this](){return SelectGameFile();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD GAME"),FOnClicked::CreateRaw(this,&FCoyoteX::Browse))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("GAME CATALOG"),FOnClicked::CreateLambda([this](){return RunGameShelf(TEXT("Catalog"));}))];
+  Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("STORE"),FOnClicked::CreateLambda([this](){SetPage(9);return FReply::Handled();}))];
    Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("ADD PS3 GAME"),FOnClicked::CreateLambda([this](){return AddPs3Game();}))];
   Buttons->AddSlot().AutoWidth().Padding(0,12,9,0)[Ghost(TEXT("SCAN FOLDER"),FOnClicked::CreateRaw(this,&FCoyoteX::Scan))];
   Inputs->AddSlot().AutoHeight()[Buttons];
@@ -1211,6 +1234,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   X->AddSlot().FillWidth(1)[XS];
   X->AddSlot().AutoWidth().VAlign(VAlign_Center)[Action(TEXT("OFFICIAL WEBSITE"),FOnClicked::CreateLambda([this](){return OpenSite(TEXT("https://xenia.jp/download/"));}))];
   V->AddSlot().AutoHeight()[Panel(X)];
+  V->AddSlot().AutoHeight().Padding(0,0,0,14)[Action(TEXT("OFFICIAL GAME STORE"),FOnClicked::CreateLambda([this](){SetPage(9);return FReply::Handled();}))];
   auto Shelf=SNew(SVerticalBox);
   Shelf->AddSlot().AutoHeight()[Label(TEXT("COYOTE GAME SHELF  /  VERIFIED HOMEBREW"))];
   Shelf->AddSlot().AutoHeight().Padding(0,9,0,8)[Heading(TEXT("DISCOVER & DOWNLOAD"),26)];
@@ -1352,6 +1376,42 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   return V;
  }
 
+ 
+ TSharedRef<SWidget> StorePage(){
+  auto V=SNew(SVerticalBox);
+  V->AddSlot().AutoHeight()[PageHeader(TEXT("COYOTE X STORE"),TEXT("Original digital games. Buy on official retailer sites. Affiliate commissions require approved partnerships."))];
+  auto Hero=SNew(SVerticalBox);
+  Hero->AddSlot().AutoHeight()[Label(TEXT("LEGITIMATE DIGITAL GAME STORES  /  PC & XBOX"))];
+  Hero->AddSlot().AutoHeight().Padding(0,10,0,9)[Heading(TEXT("DISCOVER. BUY. PLAY."),29)];
+  Hero->AddSlot().AutoHeight().Padding(0,0,0,13)[Text(TEXT("Browse actual Fanatical and Green Man Gaming product pages. Prices and availability are shown by the retailer, not invented by COYOTE X. Checkout occurs in the external browser."),13,false,Muted())];
+  auto Buttons=SNew(SHorizontalBox);
+  Buttons->AddSlot().AutoWidth().Padding(0,0,9,0)[Action(TEXT("BROWSE GAMES"),FOnClicked::CreateLambda([this](){return RunStore(TEXT("Catalog"));}))];
+  Buttons->AddSlot().AutoWidth().Padding(0,0,9,0)[Ghost(TEXT("PARTNER SETUP"),FOnClicked::CreateLambda([this](){return RunStore(TEXT("Setup"));}))];
+  Buttons->AddSlot().AutoWidth()[Ghost(TEXT("EARNINGS"),FOnClicked::CreateLambda([this](){return RunStore(TEXT("Earnings"));}))];
+  Hero->AddSlot().AutoHeight()[Buttons];
+  V->AddSlot().AutoHeight()[SNew(SBorder).BorderImage(&HeroBrush).Padding(24)[Hero]];
+  auto Stores=SNew(SHorizontalBox);
+  auto Fan=SNew(SVerticalBox);
+  Fan->AddSlot().AutoHeight()[Label(TEXT("OFFICIAL RETAILER"))];
+  Fan->AddSlot().AutoHeight().Padding(0,9,0,9)[Heading(TEXT("FANATICAL"),25)];
+  Fan->AddSlot().AutoHeight().Padding(0,0,0,13)[Text(TEXT("PC and Xbox listings. Fanatical's affiliate program uses Awin and requires acceptance."),13,false,Muted())];
+  Fan->AddSlot().AutoHeight()[Ghost(TEXT("VIEW FANATICAL GAMES"),FOnClicked::CreateLambda([this](){return RunStore(TEXT("Catalog"));}))];
+  Stores->AddSlot().FillWidth(1).Padding(0,0,10,0)[Panel(Fan)];
+  auto GMG=SNew(SVerticalBox);
+  GMG->AddSlot().AutoHeight()[Label(TEXT("OFFICIAL RETAILER"))];
+  GMG->AddSlot().AutoHeight().Padding(0,9,0,9)[Heading(TEXT("GREEN MAN GAMING"),24)];
+  GMG->AddSlot().AutoHeight().Padding(0,0,0,13)[Text(TEXT("Official PC game storefront. Live catalog API access is subject to business affiliate approval."),13,false,Muted())];
+  GMG->AddSlot().AutoHeight()[Ghost(TEXT("VIEW PC GAMES"),FOnClicked::CreateLambda([this](){return RunStore(TEXT("Catalog"));}))];
+  Stores->AddSlot().FillWidth(1)[Panel(GMG)];
+  V->AddSlot().AutoHeight().Padding(0,17,0,0)[Stores];
+  auto Dis=SNew(SVerticalBox);
+  Dis->AddSlot().AutoHeight()[Label(TEXT("CHECKOUT & PRIVACY"))];
+  Dis->AddSlot().AutoHeight().Padding(0,9,0,13)[Text(TEXT("COYOTE X never handles payment cards, passwords or redemption keys. Affiliate links are OFF until configured; clicking BUY never proves a sale. Only imported partner transaction reports can show commission amounts."),13,false,Muted())];
+  Dis->AddSlot().AutoHeight()[Ghost(TEXT("CHECK STORE CONFIGURATION"),FOnClicked::CreateLambda([this](){return RunStore(TEXT("Audit"));}))];
+  V->AddSlot().AutoHeight().Padding(0,17,0,0)[Panel(Dis)];
+  return V;
+ }
+
  TSharedRef<SWidget> BuildDashboard(){
   CinematicButton=FButtonStyle().SetNormal(FSlateRoundedBoxBrush(FLinearColor(.43f,.20f,.74f,1.f),10.f))
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.60f,.33f,.94f,1.f),10.f))
@@ -1363,8 +1423,8 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
    .SetHovered(FSlateRoundedBoxBrush(FLinearColor(.24f,.17f,.32f,.45f),10.f))
    .SetPressed(FSlateRoundedBoxBrush(FLinearColor(.17f,.09f,.29f,.5f),10.f));
   const FString Version=ReadInstalledVersion();
-  const TCHAR* Tabs[]={TEXT("HOME"),TEXT("GAME LIBRARY"),TEXT("ENGINE HUB"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS"),TEXT("GTA 6 LAB"),TEXT("DIAGNOSTICS")};
- const int32 Order[]={0,1,2,7,8,3,4,5,6};
+  const TCHAR* Tabs[]={TEXT("HOME"),TEXT("GAME LIBRARY"),TEXT("ENGINE HUB"),TEXT("PERFORMANCE"),TEXT("DOWNLOADS"),TEXT("UPDATES"),TEXT("SETTINGS"),TEXT("GTA 6 LAB"),TEXT("DIAGNOSTICS"),TEXT("STORE")};
+ const int32 Order[]={0,1,9,2,7,8,3,4,5,6};
   auto Nav=SNew(SVerticalBox);
   Nav->AddSlot().AutoHeight().Padding(0,0,0,35)[Brand()];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,10)[Label(TEXT("WORKSPACE"))];
@@ -1383,6 +1443,7 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Switch->AddSlot(INDEX_NONE)[SettingsPage()];
   Switch->AddSlot(INDEX_NONE)[Gta6LabPage()];
   Switch->AddSlot(INDEX_NONE)[DiagnosticPage()];
+  Switch->AddSlot(INDEX_NONE)[StorePage()];
   Switch->SetActiveWidgetIndex(0);
   Pages=Switch;
   auto Bar=SNew(SHorizontalBox);
