@@ -1963,7 +1963,10 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   Nav->AddSlot().AutoHeight().Padding(0,0,0,35)[Brand()];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,10)[Label(TEXT("WORKSPACE"))];
   auto NavLinks=SNew(SVerticalBox);
-  for(int32 J=0;J<UE_ARRAY_COUNT(Order);++J){const int32 I=Order[J];NavLinks->AddSlot().AutoHeight().Padding(0,2)[NavItem(Tabs[I],I)];}
+  for(int32 J=0;J<UE_ARRAY_COUNT(Order);++J){const int32 I=Order[J];
+   NavLinks->AddSlot().AutoHeight().Padding(0,2)
+    [SNew(SBox).Visibility_Lambda([this,I](){return I==10&&!OwnerVerified?EVisibility::Collapsed:EVisibility::Visible;})[NavItem(Tabs[I],I)]];
+  }
   Nav->AddSlot().FillHeight(1)[SNew(SScrollBox)+SScrollBox::Slot()[NavLinks]];
   Nav->AddSlot().AutoHeight().Padding(5,0,0,5)[Text(TEXT("●  LOCAL CORE ONLINE"),11,true,FLinearColor(.24f,.82f,1.f,1.f))];
  Nav->AddSlot().AutoHeight().Padding(5,0,0,8)[SAssignNew(Phase,STextBlock).Text(FText::FromString(TEXT("READY"))).Font(FCoreStyle::GetDefaultFontStyle("Bold",12)).ColorAndOpacity(FLinearColor(.45f,.9f,.73f,1.f))];
@@ -1986,6 +1989,9 @@ auto H = FPlatformProcess::CreateProc(TEXT("C:/Windows/System32/WindowsPowerShel
   auto Bar=SNew(SHorizontalBox);
   Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Heading(TEXT("COYOTE X   /   NEON"),16)];
   Bar->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(17,0)[Text(TEXT("/   GAMING COMMAND CENTER"),12,true,Muted())];
+  Bar->AddSlot().AutoWidth().Padding(0,0,14,0).VAlign(VAlign_Center)
+   [SNew(STextBlock).Text_Lambda([this](){return FText::FromString(OwnerVerified?TEXT("OWNER"):AccountAccessToken.IsEmpty()?TEXT("GUEST"):TEXT("USER"));})
+    .Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),11)).ColorAndOpacity(Purple())];
   Bar->AddSlot().AutoWidth().Padding(0,0,14,0).VAlign(VAlign_Center)[Text(TEXT("●  LOCAL"),11,true,FLinearColor(.24f,.82f,1.f,1.f))];
  Bar->AddSlot().AutoWidth().VAlign(VAlign_Center)[Text(FString(TEXT("CORE  "))+Version,12,true,Purple())];
   auto Main=SNew(SVerticalBox);
