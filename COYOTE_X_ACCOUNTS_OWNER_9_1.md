@@ -1,8 +1,8 @@
 # COYOTE X 9.1 — user accounts and owner account
 
 **Implementation source:** `Recovery/Source/CoyoteX/CoyoteX.cpp`  
-**Pinned source commit:** `7f1389ba1ed26f2f42919009c56d8c6da86aed90`  
-**Git blob SHA1:** `5de843884628f2c16bbad922e34069c0c7eb7173`  
+**Pinned source commit:** `5d45e52196753c37dff654acf9c385e1e219cf8e`  
+**Git blob SHA1:** `06a6ded2a01273f8e44b6b87ec2a56c267d9148d`  
 **Status:** Unreal C++ implementation committed, cumulative Windows build ZIP prepared. **No Windows Unreal build, runtime Auth login or payment transaction has been executed** in this chat.
 
 ## User accounts
@@ -13,7 +13,7 @@
 - User profile accesses `public.coyote_profiles` with existing `auth.uid() = user_id` RLS on SELECT/INSERT/UPDATE.
 - Login tokens and passwords are never written to local files; session is not persisted across launcher restarts. Network errors do not silently grant access.
 - OWNER HUB and ACCOUNT use the same local session and signout; owner rights checked on Supabase REST under RLS.
-- Owner page remains navigable so users can see that it is restricted; database mutations are strictly blocked by RLS.
+- Owner sidebar entry is hidden until a user has verified owner membership. Database mutations are additionally strictly blocked by RLS.
 
 ## First owner authorization
 The connected Supabase project currently has **zero** entries in `public.cx_web_owners`. The user's personal identity is not inferred from GitHub, Figma or a ChatGPT account. They must:
